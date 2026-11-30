@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Icon } from './icon';
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = { value: string; label: string; lang?: string };
 
 export function SelectControl({
   ariaLabel,
@@ -35,6 +35,7 @@ export function SelectControl({
   useEffect(() => {
     if (open) {
       optionRefs.current[activeIndex]?.focus();
+      optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
     }
   }, [activeIndex, open]);
   useEffect(() => {
@@ -136,7 +137,7 @@ export function SelectControl({
         className={
           icon === undefined
             ? 'site-select-trigger'
-            : 'site-select-trigger icon-only icon-action'
+            : 'site-select-trigger icon-only docs-icon-action'
         }
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -157,7 +158,7 @@ export function SelectControl({
       {open && (
         <div
           id={listboxId}
-          className="site-select-menu docs-dropdown-menu docs-scroll-area"
+          className="site-select-menu docs-dropdown-menu"
           role="listbox"
           aria-label={ariaLabel}
         >
@@ -169,13 +170,11 @@ export function SelectControl({
               id={optionId(index)}
               key={option.value}
               role="option"
+              lang={option.lang}
+              dir="auto"
               tabIndex={-1}
               aria-selected={option.value === value}
-              className={
-                index === activeIndex
-                  ? 'site-select-option docs-dropdown-item active'
-                  : 'site-select-option docs-dropdown-item'
-              }
+              className={`site-select-option docs-dropdown-item${index === activeIndex ? ' is-active' : ''}`}
               onKeyDown={handleKeyDown}
               onPointerDown={event => event.preventDefault()}
               onPointerMove={() => setActiveIndex(index)}

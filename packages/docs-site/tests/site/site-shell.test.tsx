@@ -1,3 +1,4 @@
+import { PageContext } from '../../src/providers/page';
 // @vitest-environment jsdom
 import {
   cleanup,
@@ -7,28 +8,29 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MemoryRouter,
+  Outlet,
   Route,
   Routes,
   useNavigate,
   useLocation,
-  useOutletContext,
   useParams,
-} from 'react-router-dom';
+} from '../router';
+import { useDocsNavigation } from '../../src/routing/navigation';
 import { SiteShell } from '../../src/components/site/site-shell';
 import type {
   SiteShellMessages,
-  SiteShellOutletContext,
 } from '../../src/components/site/site-shell';
 import { SearchPanel } from '../../src/components/search/search-panel';
 import type { SearchResult } from '../../src/search';
-import { ThemeProvider } from '../../src/providers/theme';
-import { resolveDocsSiteStorageKeys } from '../../src/components/site/default-docs-site-config';
+import { resolveDocsSiteStorageKeys } from '../../src/config/resolve';
+import { commonMessages } from '../../src/i18n/messages';
 
 const messages: SiteShellMessages = {
+  ...commonMessages.en,
   search: 'Search',
   close: 'Close',
   searchPlaceholder: 'Search docs',
@@ -64,8 +66,7 @@ function CurrentLocation() {
 function RoutedManualPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { setManualPageTitle, setManualSidebarCollapsed } =
-    useOutletContext<SiteShellOutletContext>();
+  const { setTitle: setManualPageTitle, setSidebarCollapsed: setManualSidebarCollapsed } = useContext(PageContext)!;
 
   useEffect(() => {
     setManualPageTitle(slug ?? 'Manual');
@@ -93,12 +94,15 @@ function RoutedSiteShell({
   pageKind = 'manual',
   includeAPI = true,
   includeSearchHistory = true,
+  messageOverrides = {},
 }: {
   pageKind?: 'manual' | 'api' | 'other';
   includeAPI?: boolean;
   includeSearchHistory?: boolean;
+  messageOverrides?: Partial<SiteShellMessages>;
 } = {}) {
   const { locale = 'en' } = useParams();
+  const navigation = useDocsNavigation();
   const locales = [
     { value: 'en', label: 'English' },
     { value: 'zh-CN', label: '简体中文' },
@@ -106,19 +110,16 @@ function RoutedSiteShell({
 
   return (
     <SiteShell
+      navigation={navigation}
       locale={locale}
-      locales={locales}
-      messages={messages}
-      brandLabel="Example Docs"
-      brandMarkUrls={{
+      messages={{ ...messages, ...messageOverrides }}
+      brand={{label: 'Example Docs', mark: {
         light: '/artis-logo.svg',
         dark: '/artis-logo-dark.svg',
-      }}
-      docsBrandMarkUrls={{
+      }, docsMark: {
         light: '/brand/artis-mark-light.svg',
         dark: '/brand/artis-mark-dark.svg',
-      }}
-      homeHref={`/${locale}`}
+      }}}
       storageKeys={resolveDocsSiteStorageKeys({
         locale: 'example:docs:locale',
         theme: 'example:docs:theme',
@@ -126,21 +127,23 @@ function RoutedSiteShell({
           ? { searchHistory: 'example:docs:search' }
           : {}),
       })}
-      navigation={[
+      menu={[
+        { key: 'home', label: messageOverrides?.home ?? messages.home, to: `/${locale}`, end: true },
         { key: 'manual', label: 'Manual', to: `/${locale}/manual` },
         ...(includeAPI
           ? [{ key: 'api', label: 'API', to: `/${locale}/api` }]
           : []),
       ]}
       pageKind={pageKind}
-      canonicalHref={`https://example.test/${locale}/manual`}
-      getAlternateHref={language => `https://example.test/${language}/manual`}
-      getLocaleHref={(language, search, hash) =>
-        `/${language}/manual${search}${hash}`
-      }
-      loadSearchItems={async () => []}
+      metadata={{canonical: `https://example.test/${locale}/manual`, alternate: language => `https://example.test/${language}/manual`}}
+      languages={{options: locales, href: (language, search, hash) =>
+        `/${language}/manual${search}${hash}`,
+      }}
+      search={async () => []}
       errorFallback={() => <p>Unable to load</p>}
-    />
+    >
+      <Outlet />
+    </SiteShell>
   );
 }
 
@@ -149,11 +152,13 @@ function renderSite({
   initialEntry = '/en/manual?tab=read#intro',
   includeAPI = true,
   includeSearchHistory = true,
+  messageOverrides = {},
 }: {
   failStorageRead?: boolean;
   initialEntry?: string;
   includeAPI?: boolean;
   includeSearchHistory?: boolean;
+  messageOverrides?: Partial<SiteShellMessages>;
 } = {}) {
   const values = new Map<string, string>();
   const storage = {
@@ -180,13 +185,13 @@ function renderSite({
   vi.stubGlobal('scrollTo', vi.fn());
 
   render(
-    <ThemeProvider themeStorageKey="example:docs:theme">
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route
             path="/:locale"
             element={
               <RoutedSiteShell
+                messageOverrides={messageOverrides}
                 pageKind="other"
                 includeAPI={includeAPI}
                 includeSearchHistory={includeSearchHistory}
@@ -197,6 +202,7 @@ function renderSite({
             path="/:locale/manual"
             element={
               <RoutedSiteShell
+                messageOverrides={messageOverrides}
                 includeAPI={includeAPI}
                 includeSearchHistory={includeSearchHistory}
               />
@@ -209,6 +215,7 @@ function renderSite({
             path="/:locale/api"
             element={
               <RoutedSiteShell
+                messageOverrides={messageOverrides}
                 pageKind="api"
                 includeAPI={includeAPI}
                 includeSearchHistory={includeSearchHistory}
@@ -218,8 +225,7 @@ function renderSite({
             <Route index element={<CurrentLocation />} />
           </Route>
         </Routes>
-      </MemoryRouter>
-    </ThemeProvider>,
+      </MemoryRouter>,
   );
 
   return { storage, values };
@@ -280,6 +286,21 @@ afterEach(() => {
 });
 
 describe('SiteShell preferences', () => {
+  it.each(['en', 'zh-CN'])('uses configured shell labels for %s', locale => {
+    renderSite({
+      initialEntry: `/${locale}/manual`,
+      messageOverrides: {
+        home: 'Custom home',
+        searchShort: 'Custom search',
+        switchPage: 'Custom switcher',
+      },
+    });
+
+    expect(screen.getByRole('button', { name: 'Custom search' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom switcher' }));
+    expect(screen.getByRole('menuitem', { name: 'Custom home' })).toBeDefined();
+  });
+
   it('renders the shared left brand and responsive search for API pages', async () => {
     renderSite({ initialEntry: '/en/api' });
 
@@ -326,7 +347,8 @@ describe('SiteShell preferences', () => {
     const menu = screen.getByRole('menu', { name: 'Switch page' });
 
     expect(menu.classList.contains('docs-dropdown-menu')).toBe(true);
-    expect(within(menu).getByRole('menuitem', { name: 'Home' })).not.toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: 'Home' }).getAttribute('href')).toBe('/en');
+    expect(document.querySelector('.docs-sidebar-logo')?.getAttribute('href')).toBe('/en');
     expect(
       within(menu).getByRole('menuitem', { name: 'Manual' }),
     ).not.toBeNull();
@@ -343,31 +365,36 @@ describe('SiteShell preferences', () => {
 
     const menu = screen.getByRole('menu', { name: 'Switch page' });
 
-    expect(within(menu).getByRole('menuitem', { name: 'Home' })).not.toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: 'Home' }).getAttribute('href')).toBe('/en');
+    expect(document.querySelector('.docs-sidebar-logo')?.getAttribute('href')).toBe('/en');
     expect(
       within(menu).getByRole('menuitem', { name: 'Manual' }),
     ).not.toBeNull();
     expect(within(menu).queryByRole('menuitem', { name: 'API' })).toBeNull();
   });
 
-  it('limits search to manuals when API navigation is disabled', async () => {
+  it.each([
+    { includeAPI: false, label: 'Search manuals', footer: 'Manual', hiddenTerm: 'APIOnlySymbol' },
+    { includeAPI: true, label: commonMessages.en.apiSearchPlaceholder, footer: 'API', hiddenTerm: 'ManualGuide' },
+  ])('limits search to the enabled category ($footer)', async ({ includeAPI, label, footer, hiddenTerm }) => {
     render(
       <SearchPanel
         locale="en"
         brandLabel="Example Docs"
-        brandMarkUrl="/brand.svg"
+        brandMarkURL="/brand.svg"
         historyKey="example:search:en"
         messages={messages}
-        includeAPI={false}
+        includeAPI={includeAPI}
+        includeManual={!includeAPI}
         loadItems={async () =>
           [
             {
               category: 'api',
-              name: 'ApiOnlySymbol',
+              name: 'APIOnlySymbol',
               summary: 'API-only result',
-              keywords: 'ApiOnlySymbol',
+              keywords: 'APIOnlySymbol',
               sourceLocale: 'en',
-              url: '/en/api/example/current/ApiOnlySymbol',
+              url: '/en/api/example/current/APIOnlySymbol',
             },
             {
               category: 'manual',
@@ -379,20 +406,16 @@ describe('SiteShell preferences', () => {
             },
           ] satisfies SearchResult[]
         }
-        navigate={() => undefined}
+
         close={() => undefined}
       />,
     );
 
-    const searchInput = screen.getByRole('searchbox', {
-      name: 'Search manuals',
-    });
+    const searchInput = screen.getByRole('searchbox', { name: label });
 
-    expect(searchInput.getAttribute('placeholder')).toBe('Search manuals');
-    expect(document.querySelector('.site-search-footer')?.textContent).toBe(
-      'Manual',
-    );
-    fireEvent.change(searchInput, { target: { value: 'ApiOnlySymbol' } });
+    expect(searchInput.getAttribute('placeholder')).toBe(label);
+    expect(document.querySelector('.search-panel-footer')?.textContent).toBe(footer);
+    fireEvent.change(searchInput, { target: { value: hiddenTerm } });
 
     expect(await screen.findByText('No results')).toBeDefined();
   });
@@ -429,11 +452,11 @@ describe('SiteShell preferences', () => {
     renderSite({ initialEntry: '/en/manual/first' });
     const shell = document.querySelector('.site-shell');
 
-    expect(shell?.classList.contains('manual-sidebar-collapsed')).toBe(false);
+    expect(shell?.classList.contains('is-sidebar-collapsed')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Collapse directory' }));
 
     await waitFor(() =>
-      expect(shell?.classList.contains('manual-sidebar-collapsed')).toBe(true),
+      expect(shell?.classList.contains('is-sidebar-collapsed')).toBe(true),
     );
   });
 
@@ -451,20 +474,20 @@ describe('SiteShell preferences', () => {
   it('syncs the current manual title to the browser tab', async () => {
     renderSite({ initialEntry: '/en/manual/first' });
 
-    await waitFor(() => expect(document.title).toBe('first'));
+    await waitFor(() => expect(document.title).toBe('first | Example Docs'));
   });
 
-  it('omits the brand suffix from API document titles', async () => {
+  it('includes the brand suffix in API document titles', async () => {
     renderSite({ initialEntry: '/en/api' });
 
-    await waitFor(() => expect(document.title).toBe('API'));
+    await waitFor(() => expect(document.title).toBe('API | Example Docs'));
   });
 
   it('switches the brand mark with the resolved theme', async () => {
     renderSite();
 
     const logo = document.querySelector<HTMLImageElement>(
-      '.docs-sidebar-logo .brand-mark',
+      '.docs-sidebar-logo .site-brand-mark',
     );
 
     expect(logo?.getAttribute('src')).toBe('/brand/artis-mark-light.svg');
@@ -480,7 +503,7 @@ describe('SiteShell preferences', () => {
     await waitFor(() =>
       expect(
         document
-          .querySelector<HTMLImageElement>('.site-search-heading > img')
+          .querySelector<HTMLImageElement>('.search-panel-heading > img')
           ?.getAttribute('src'),
       ).toBe('/brand/artis-mark-dark.svg'),
     );
@@ -490,7 +513,7 @@ describe('SiteShell preferences', () => {
     renderSite({ initialEntry: '/en' });
 
     const logo = document.querySelector<HTMLImageElement>(
-      '.site-brand .brand-mark',
+      '.site-brand .site-brand-mark',
     );
 
     expect(logo?.getAttribute('src')).toBe('/artis-logo.svg');
@@ -506,7 +529,7 @@ describe('SiteShell preferences', () => {
     renderSite({ failStorageRead: true });
 
     expect(
-      screen.getByText('Storage error', { selector: '.storage-notice' })
+      screen.getByText('Storage error', { selector: '.site-storage-notice' })
         .textContent,
     ).toBe('Storage error');
     expect(document.querySelector('.site-footer')).toBeNull();
@@ -545,7 +568,7 @@ describe('SiteShell preferences', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Dark' }));
 
     await waitFor(() =>
-      expect(document.documentElement.dataset['theme']).toBe('dark'),
+      expect(document.querySelector<HTMLElement>('.docs-root')?.dataset['theme']).toBe('dark'),
     );
     expect(values.get('example:docs:theme')).toBe('dark');
   });
@@ -654,4 +677,14 @@ describe('SiteShell preferences', () => {
       }
     }
   });
+});
+
+it('restores LTR and preserves the route when switching from Arabic to English', async () => {
+  renderSite({ initialEntry: '/ar/manual?tab=read#intro' });
+  await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('option', { name: 'English' }));
+  await waitFor(() => expect(document.documentElement.dir).toBe('ltr'));
+  expect(document.documentElement.lang).toBe('en');
+  expect(screen.getByText('/en/manual?tab=read#intro')).toBeDefined();
 });

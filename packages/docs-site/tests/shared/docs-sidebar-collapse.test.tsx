@@ -27,9 +27,10 @@ describe('shared DocsSidebarCollapse', () => {
     document.body.style.userSelect = '';
     sidebar = document.createElement('aside');
     sidebar.id = 'docs-sidebar';
+    sidebar.className = 'docs-root';
     vi.spyOn(sidebar, 'getBoundingClientRect').mockImplementation(() => {
       const savedWidth = Number.parseFloat(
-        document.documentElement.style.getPropertyValue(sidebarWidthProperty),
+        sidebar.style.getPropertyValue(sidebarWidthProperty),
       );
 
       return { width: savedWidth || 300 } as DOMRect;
@@ -68,7 +69,7 @@ describe('shared DocsSidebarCollapse', () => {
       pointerId: 1,
       clientX: 1000,
     });
-    expect(document.documentElement.style.getPropertyValue(sidebarWidthProperty))
+    expect(sidebar.style.getPropertyValue(sidebarWidthProperty))
       .toBe('480px');
     dispatchPointerEvent(separator, 'pointerup', { pointerId: 1 });
     expect(sessionStorage.getItem('docs-site-sidebar-width')).toBe('480');
@@ -82,10 +83,26 @@ describe('shared DocsSidebarCollapse', () => {
       pointerId: 2,
       clientX: 0,
     });
-    expect(document.documentElement.style.getPropertyValue(sidebarWidthProperty))
+    expect(sidebar.style.getPropertyValue(sidebarWidthProperty))
       .toBe('259px');
     dispatchPointerEvent(separator, 'pointerup', { pointerId: 2 });
     expect(sessionStorage.getItem('docs-site-sidebar-width')).toBe('259');
+  });
+
+  it('expands a right-hand sidebar when the separator moves left', () => {
+    const { container } = renderControl();
+
+    container.dir = 'rtl';
+    const separator = screen.getByRole('separator');
+
+    dispatchPointerEvent(separator, 'pointerdown', { pointerId: 1, button: 0, clientX: 100 });
+    dispatchPointerEvent(separator, 'pointermove', { pointerId: 1, clientX: 50 });
+    dispatchPointerEvent(separator, 'pointerup', { pointerId: 1 });
+    expect(separator.getAttribute('aria-valuenow')).toBe('350');
+    fireEvent.keyDown(separator, { key: 'ArrowLeft' });
+    expect(separator.getAttribute('aria-valuenow')).toBe('366');
+    fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(separator.getAttribute('aria-valuenow')).toBe('350');
   });
 
   it('supports keyboard resizing and persists the selected width', () => {

@@ -4,29 +4,19 @@ import { convert } from 'html-to-text';
 import { pinyin } from 'pinyin-pro';
 import {
   indexReflections,
-  getAPISymbolRouteSegment,
   isRecord,
   parseAPIManifest,
   parseProject,
 } from '@galacean/docs-site';
-import type { APIManifest, SearchResult } from '@galacean/docs-site';
-import { assertNoSymlinkPath } from '../config/site-config';
-import type { DocsSiteConfig } from '../config/site-config';
+import type { APIManifest, SearchRecord } from '@galacean/docs-site';
+import { getErrorCode } from '../fs-errors';
+import { assertNoSymlinkPath, isSafePathSegment } from '../path-validation';
+import type { ResolvedDocsBuildConfig } from '../config/types';
 import { readJSON } from '../api/read-json';
 import { readAPISnapshot } from '../api/snapshot-reference';
 import { isManualNavigation } from '../manual/navigation';
 import type { ManualNavigationItem } from '../manual/navigation';
-import { isSafePathSegment } from '../path-validation';
 import { hasPackageReadme, readPackageReadme } from '../package-readmes/read';
-
-function errorCode(error: unknown): string | undefined {
-  return error !== null &&
-    typeof error === 'object' &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : undefined;
-}
 
 function typeKeywords(value: unknown): string[] {
   if (value === null || typeof value !== 'object') {
@@ -45,11 +35,11 @@ function searchableMarkdown(markdown: string): string {
     .trim();
 }
 
-function pinyinFields(value: string): {
+function pinyinFields(value: string, locale: string): {
   pinyin?: string;
   pinyinInitials?: string;
 } {
-  if (!/\p{Script=Han}/u.test(value)) {
+  if (new Intl.Locale(locale).language !== 'zh' || !/\p{Script=Han}/u.test(value)) {
     return {};
   }
 
@@ -99,12 +89,12 @@ function commentText(
 }
 
 async function buildAPIResults(
-  config: DocsSiteConfig,
+  config: ResolvedDocsBuildConfig,
   manifest: APIManifest,
   locale: string,
-): Promise<SearchResult[]> {
+): Promise<SearchRecord[]> {
   const dataRoot = path.dirname(config.apiDirectory);
-  const results: SearchResult[] = [];
+  const results: SearchRecord[] = [];
 
   for (const pkg of manifest.packages) {
     if (!isSafePathSegment(pkg.key)) {
@@ -144,11 +134,6 @@ async function buildAPIResults(
             `Missing API reflection: ${pkg.key}/${symbol.name}/${locale}`,
           );
         }
-        const route = `/${locale}/api/${pkg.key}/current/${encodeURIComponent(
-          getAPISymbolRouteSegment(entry.symbols, symbol.name),
-        )}/`;
-        const query =
-          entry.key === 'root' ? '' : `?entry=${encodeURIComponent(entry.key)}`;
         const add = (
           name: string,
           target: Record<string, unknown>,
@@ -165,7 +150,7 @@ async function buildAPIResults(
             summary: comment.summary,
             sourceLocale: comment.sourceLocale,
             keywords: typeKeywords(target['type']).join(' '),
-            url: `${route}${query}${hash}`,
+            target: { kind: 'symbol', locale, packageKey: pkg.key, version: 'current', entryKey: entry.key, symbol: symbol.name, ...(hash ? { anchor: hash } : {}) },
           });
         };
 
@@ -178,7 +163,7 @@ async function buildAPIResults(
               add(
                 member['name'],
                 member,
-                `#${encodeURIComponent(member['name'])}`,
+                member['name'],
               );
             }
           }
@@ -191,11 +176,11 @@ async function buildAPIResults(
 }
 
 async function buildReadmeResults(
-  config: DocsSiteConfig,
+  config: ResolvedDocsBuildConfig,
   manifest: APIManifest,
   locale: string,
-): Promise<SearchResult[]> {
-  const results: SearchResult[] = [];
+): Promise<SearchRecord[]> {
+  const results: SearchRecord[] = [];
 
   for (const pkg of manifest.packages) {
     if (!isSafePathSegment(pkg.key)) {
@@ -221,7 +206,7 @@ async function buildReadmeResults(
       summary: searchableMarkdown(readme).slice(0, 250),
       keywords: readme,
       sourceLocale,
-      url: `/${locale}/api/${pkg.key}/`,
+      target: { kind: 'package', locale, packageKey: pkg.key },
     });
   }
 
@@ -229,12 +214,12 @@ async function buildReadmeResults(
 }
 
 async function buildManualResults(
-  config: DocsSiteConfig,
+  config: ResolvedDocsBuildConfig,
   navigation: ManualNavigationItem[],
   locale: string,
-): Promise<SearchResult[]> {
+): Promise<SearchRecord[]> {
   const manualRoot = config.manualDirectory;
-  const results: SearchResult[] = [];
+  const results: SearchRecord[] = [];
 
   for (const manual of navigation) {
     const format = manual.format?.[locale] ?? 'markdown';
@@ -268,8 +253,8 @@ async function buildManualResults(
       name: title,
       summary: searchableText.slice(0, 250),
       keywords: searchableText,
-      sourceLocale: locale,
-      url: `/${locale}/manual/${manual.slug}/`,
+      sourceLocale: manual.contentLocales?.[locale] ?? locale,
+      target: { kind: 'manual', locale, slug: manual.slug },
     });
   }
 
@@ -277,7 +262,7 @@ async function buildManualResults(
 }
 
 export async function buildSearchIndexes(
-  config: DocsSiteConfig,
+  config: ResolvedDocsBuildConfig,
 ): Promise<Record<string, number>> {
   const dataRoot = path.dirname(
     config.apiConfigured === false
@@ -295,7 +280,7 @@ export async function buildSearchIndexes(
     try {
       manifest = parseAPIManifest(await readJSON(manifestPath));
     } catch (error) {
-      if (errorCode(error) !== 'ENOENT' || config.apiPackages !== undefined) {
+      if (getErrorCode(error) !== 'ENOENT' || config.apiPackages !== undefined) {
         throw error;
       }
     }
@@ -341,7 +326,7 @@ export async function buildSearchIndexes(
 
       return {
         ...result,
-        ...pinyinFields(searchableText),
+        ...pinyinFields(searchableText, result.sourceLocale),
       };
     });
 

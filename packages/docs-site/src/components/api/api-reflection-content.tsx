@@ -1,12 +1,15 @@
+import { useDocsI18n } from '../../providers/i18n';
+import { getLocaleDefinition } from '../../i18n/registry';
 import type { ReactNode } from 'react';
 import { Icon, MarkdownContent } from '../shared';
+import type { MarkdownMessages } from '../shared/markdown';
 
 export interface APICommentProps {
   text: string | undefined;
   locale: string;
   sourceLocale: string | undefined;
   getLocaleLabel: (locale: string) => string;
-  messages: {
+  messages: Partial<MarkdownMessages> & {
     noDescription: string;
     original: string;
     copy: string;
@@ -26,6 +29,8 @@ export function APIComment({
   resolveLink,
   empty = false,
 }: APICommentProps) {
+  const i18n = useDocsI18n();
+
   if (text === undefined) {
     return empty ? (
       <p className="api-no-description">{t.noDescription}</p>
@@ -33,16 +38,14 @@ export function APIComment({
   }
 
   return (
-    <div className="api-comment">
+    <div className="api-comment" lang={sourceLocale ?? locale} dir={getLocaleDefinition(sourceLocale ?? locale, i18n.localeDefinitions).direction}>
       <MarkdownContent
+        messages={t}
         text={text}
-        copyLabel={t.copy}
-        copied={t.copied}
-        copyFailed={t.copyFailed}
         {...(resolveLink === undefined ? {} : { resolveLink })}
       />
       {sourceLocale !== undefined && sourceLocale !== locale && (
-        <small className="original-locale">
+        <small className="api-original-locale">
           {t.original}: {getLocaleLabel(sourceLocale)}
         </small>
       )}
@@ -56,15 +59,9 @@ export interface APIDescriptionItem {
   content: ReactNode;
 }
 
-export function APIDescriptionList({
-  items,
-  className = '',
-}: {
-  items: APIDescriptionItem[];
-  className?: string;
-}) {
+export function APIDescriptionList({ items }: { items: APIDescriptionItem[] }) {
   return (
-    <dl className={`api-descriptions ${className}`}>
+    <dl className="api-descriptions">
       {items.map(item => (
         <div className="api-description-row" key={item.key}>
           <dt>{item.label}</dt>
@@ -78,7 +75,7 @@ export function APIDescriptionList({
 export function APISignaturePanel({ items }: { items: APIDescriptionItem[] }) {
   return (
     <div className="api-signature-panel">
-      <APIDescriptionList className="api-signature-details" items={items} />
+      <APIDescriptionList items={items} />
     </div>
   );
 }
@@ -104,7 +101,7 @@ export function APISourceLinks({
           <a
             key={source.url}
             href={source.url}
-            className="api-source icon-action"
+            className="api-source docs-icon-action"
             target="_blank"
             rel="noreferrer"
             title={`${label}: ${source.fileName}:${source.line}`}

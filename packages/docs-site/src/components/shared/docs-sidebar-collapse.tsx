@@ -13,8 +13,13 @@ interface SidebarDrag {
   pointerId: number;
   startX: number;
   startWidth: number;
+  inlineDirection: number;
   width: number;
   previousUserSelect: string;
+}
+
+function inlineDirection(handle: HTMLElement): number {
+  return handle.closest('[dir]')?.getAttribute('dir') === 'rtl' ? -1 : 1;
 }
 
 function clampSidebarWidth(width: number) {
@@ -53,7 +58,7 @@ export function DocsSidebarCollapse({
       document.getElementById(controlsId)?.getBoundingClientRect().width ?? 0;
 
     if (hasSavedWidth) {
-      document.documentElement.style.setProperty(
+      (document.getElementById(controlsId)?.closest<HTMLElement>('.docs-root') ?? document.getElementById(controlsId))?.style.setProperty(
         '--site-doc-sidebar-width',
         `${savedWidth}px`,
       );
@@ -64,7 +69,7 @@ export function DocsSidebarCollapse({
 
     return () => {
       if (drag.current !== null) {
-        document.documentElement.removeAttribute('data-sidebar-resizing');
+        document.getElementById(controlsId)?.closest('.docs-root')?.removeAttribute('data-sidebar-resizing');
         document.body.style.userSelect = drag.current.previousUserSelect;
       }
     };
@@ -73,7 +78,7 @@ export function DocsSidebarCollapse({
   const applyWidth = (width: number) => {
     const nextWidth = clampSidebarWidth(width);
 
-    document.documentElement.style.setProperty(
+    (document.getElementById(controlsId)?.closest<HTMLElement>('.docs-root') ?? document.getElementById(controlsId))?.style.setProperty(
       '--site-doc-sidebar-width',
       `${nextWidth}px`,
     );
@@ -104,11 +109,12 @@ export function DocsSidebarCollapse({
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
+      inlineDirection: inlineDirection(event.currentTarget),
       startWidth: targetWidth,
       width: clampSidebarWidth(targetWidth),
       previousUserSelect: document.body.style.userSelect,
     };
-    document.documentElement.dataset['sidebarResizing'] = 'true';
+    document.getElementById(controlsId)?.closest('.docs-root')?.setAttribute('data-sidebar-resizing', 'true');
     document.body.style.userSelect = 'none';
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.preventDefault();
@@ -123,7 +129,7 @@ export function DocsSidebarCollapse({
     }
 
     drag.current.width = applyWidth(
-      drag.current.startWidth + event.clientX - drag.current.startX,
+      drag.current.startWidth + (event.clientX - drag.current.startX) * drag.current.inlineDirection,
     );
   };
 
@@ -141,14 +147,14 @@ export function DocsSidebarCollapse({
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture?.(event.pointerId);
     }
-    document.documentElement.removeAttribute('data-sidebar-resizing');
+    document.getElementById(controlsId)?.closest('.docs-root')?.removeAttribute('data-sidebar-resizing');
     document.body.style.userSelect = activeDrag.previousUserSelect;
     persistWidth(activeDrag.width);
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     let nextWidth: number;
-    const step = event.shiftKey ? 32 : 16;
+    const step = (event.shiftKey ? 32 : 16) * inlineDirection(event.currentTarget);
 
     switch (event.key) {
       case 'ArrowLeft':
@@ -199,7 +205,7 @@ export function DocsSidebarCollapse({
       )}
       <button
         type="button"
-        className="docs-sidebar-collapse icon-action"
+        className="docs-sidebar-collapse docs-icon-action"
         aria-label={label}
         title={label}
         aria-expanded={expanded}

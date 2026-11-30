@@ -20,12 +20,8 @@ export interface APITypeDocContext<
   locale: TLocale;
 }
 
-export interface APITypeDocDetailMessages
-  extends APIReflectionDetailMessages,
-  Pick<
-    APICommentProps['messages'],
-    'noDescription' | 'original' | 'copy' | 'copied' | 'copyFailed'
-  > {
+export type APITypeDocDetailMessages = APIReflectionDetailMessages &
+  APICommentProps['messages'] & {
   definition: string;
   sourceType: string;
   source: string;
@@ -43,7 +39,7 @@ export interface APITypeDocDetailProps<
   isLocale: (value: unknown) => value is TLocale;
   getLocaleLabel: (locale: string) => string;
   getGroupLabel: (kind: number) => string;
-  getRepositoryFileURL: (revision: string, filePath?: string) => string;
+  getRepositoryFileURL: ((revision: string, filePath?: string) => string) | undefined;
 }
 
 export function APITypeDocDetail<
@@ -73,7 +69,7 @@ export function APITypeDocDetail<
     return (
       <APITypeReference
         text={String(reflectionRecord['name'])}
-        externalUrl={reflectionRecord['externalUrl']}
+        externalURL={reflectionRecord['externalUrl']}
       />
     );
   }
@@ -132,7 +128,7 @@ export function APITypeDocDetail<
         <APITypeReference
           key={key}
           text={text}
-          externalUrl={reference.externalUrl}
+          externalURL={reference.externalUrl}
         />
       );
     }
@@ -143,7 +139,7 @@ export function APITypeDocDetail<
     const url =
       targetValue === undefined
         ? undefined
-        : context.index.url(context.locale, context.version, targetValue.id);
+        : context.reflectionHref(targetValue.id);
 
     if (targetValue === undefined || url === undefined) {
       return (
@@ -152,7 +148,7 @@ export function APITypeDocDetail<
           text={text}
           {...(reference.externalUrl === undefined
             ? {}
-            : { externalUrl: reference.externalUrl })}
+            : { externalURL: reference.externalUrl })}
           unresolvedTitle={`${t.sourceType}: ${reference.package ?? ''} ${reference.qualifiedName ?? reference.name
             }`}
         />
@@ -180,7 +176,7 @@ export function APITypeDocDetail<
         text={text}
         {...(reference.externalUrl === undefined
           ? {}
-          : { externalUrl: reference.externalUrl })}
+          : { externalURL: reference.externalUrl })}
         generic={reference.refersToTypeParameter === true}
         target={{
           name: targetValue.name,
@@ -200,7 +196,7 @@ export function APITypeDocDetail<
           members: childrenOf(targetValue).map(child => ({
             name: child.name,
             href:
-              context.index.url(context.locale, context.version, child.id) ??
+              context.reflectionHref(child.id) ??
               url,
           })),
         }}

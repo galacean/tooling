@@ -15,6 +15,7 @@ export interface APIEntry {
 }
 
 export interface APIVersion {
+  translatedLocales?: string[];
   version: string;
   snapshot: string;
   commit: string;
@@ -37,23 +38,44 @@ export interface APIManifest {
   packages: APIManifestPackage[];
 }
 
-export function getAPISymbolRouteSegment(
-  symbols: readonly Pick<APISymbol, 'name'>[],
-  symbolName: string,
-): string {
-  const foldedName = symbolName.toLocaleLowerCase('en-US');
-  const collisionCount = symbols.filter(
-    symbol => symbol.name.toLocaleLowerCase('en-US') === foldedName,
-  ).length;
+type SymbolNames = readonly Pick<APISymbol, 'name'>[];
 
-  if (collisionCount < 2) {
-    return symbolName;
-  }
+function disambiguateSymbol(symbolName: string): string {
   const identity = [...symbolName]
     .map(character => character.codePointAt(0)?.toString(16) ?? '')
     .join('-');
 
   return `${symbolName}--${identity}`;
+}
+
+/** Index each entry once while resolving links from a single manifest snapshot. */
+export function createAPISymbolRouteLookup() {
+  const entries = new WeakMap<SymbolNames, Set<string>>();
+
+  return (symbols: SymbolNames, name: string): string => {
+    let collisions = entries.get(symbols);
+
+    if (collisions === undefined) {
+      collisions = new Set<string>();
+      const seen = new Set<string>();
+
+      for (const symbol of symbols) {
+        const folded = symbol.name.toLocaleLowerCase('en-US');
+
+        if (seen.has(folded)) {
+          collisions.add(folded);
+        }
+        seen.add(folded);
+      }
+      entries.set(symbols, collisions);
+    }
+
+    return collisions.has(name.toLocaleLowerCase('en-US')) ? disambiguateSymbol(name) : name;
+  };
+}
+
+export function getAPISymbolRouteSegment(symbols: SymbolNames, symbolName: string): string {
+  return createAPISymbolRouteLookup()(symbols, symbolName);
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
@@ -117,6 +139,7 @@ function isVersion(value: unknown): value is APIVersion {
     value['entries'].every(isEntry) &&
     new Set(value['entries'].map(entry => entry.key)).size ===
       value['entries'].length &&
+    (value['translatedLocales'] === undefined || (Array.isArray(value['translatedLocales']) && value['translatedLocales'].every(locale => typeof locale === 'string' && isRecord(value['json']) && Object.hasOwn(value['json'], locale)))) &&
     isStringRecord(value['json']) &&
     Object.values(value['json']).every(isSafeDataPath)
   );

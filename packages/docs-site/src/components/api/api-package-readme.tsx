@@ -1,40 +1,33 @@
+import { useDocsI18n } from '../../providers/i18n';
+import { getLocaleDefinition } from '../../i18n/registry';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useDocsLocation as useLocation, useDocsNavigate as useNavigate } from '../../routing/navigation';
 import { DocumentError, DocumentLoading, MarkdownContent } from '../shared';
+import { findDocumentAnchor } from '../shared/document-anchor';
+import type { CommonSiteMessages } from '../../i18n/messages';
 
 export interface APIPackageReadmeProps<TLocale extends string = string> {
+  messages: CommonSiteMessages;
   packageKey: string;
   locale: TLocale;
   loadReadme: (
     packageKey: string,
     locale: TLocale,
   ) => Promise<{ text: string; sourceLocale: string }>;
-  loadErrorTitle: string;
-  loadErrorDescription: string;
-  loadingLabel: string;
-  unknownHashLabel: string;
-  copyLabel: string;
-  copiedLabel: string;
-  copyFailedLabel: string;
   resolveLink: (url: string) => string;
   resolveImage: (url: string) => string;
 }
 
 export function APIPackageReadme<TLocale extends string>({
+  messages,
   packageKey,
   locale,
   loadReadme,
-  loadErrorTitle,
-  loadErrorDescription,
-  loadingLabel,
-  unknownHashLabel,
-  copyLabel,
-  copiedLabel,
-  copyFailedLabel,
   resolveLink,
   resolveImage,
 }: APIPackageReadmeProps<TLocale>) {
+  const i18n = useDocsI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const container = useRef<HTMLElement>(null);
@@ -85,7 +78,7 @@ export function APIPackageReadme<TLocale extends string>({
 
       return;
     }
-    const target = document.getElementById(anchor);
+    const target = findDocumentAnchor(container.current, anchor);
 
     if (target === null) {
       setHashError(true);
@@ -114,7 +107,7 @@ export function APIPackageReadme<TLocale extends string>({
     }
     const targetURL = new URL(
       href,
-      `https://local.invalid${location.pathname}`,
+      `https://local.invalid${location.pathname}${location.search}`,
     );
 
     if (
@@ -135,7 +128,7 @@ export function APIPackageReadme<TLocale extends string>({
 
       return;
     }
-    const target = document.getElementById(anchor);
+    const target = findDocumentAnchor(container.current, anchor);
 
     if (target === null) {
       setHashError(true);
@@ -150,8 +143,8 @@ export function APIPackageReadme<TLocale extends string>({
     return (
       <div className="api-package-readme">
         <DocumentError
-          title={loadErrorTitle}
-          description={loadErrorDescription}
+          title={messages.loadError}
+          description={messages.loadErrorDescription}
         />
       </div>
     );
@@ -159,7 +152,7 @@ export function APIPackageReadme<TLocale extends string>({
   if (content === undefined) {
     return (
       <div className="api-package-readme">
-        <DocumentLoading label={loadingLabel} />
+        <DocumentLoading label={messages.loading} />
       </div>
     );
   }
@@ -168,20 +161,19 @@ export function APIPackageReadme<TLocale extends string>({
     <article
       className="api-package-readme"
       lang={content.sourceLocale}
+      dir={getLocaleDefinition(content.sourceLocale, i18n.localeDefinitions).direction}
       ref={container}
       onClickCapture={handleAnchorClick}
     >
       {hashError && (
         <div className="api-notice" role="status">
-          {unknownHashLabel}: {location.hash}
+          {messages.unknownHash}: {location.hash}
         </div>
       )}
       <div className="docs-reading-content">
         <MarkdownContent
+          messages={messages}
           text={content.text}
-          copyLabel={copyLabel}
-          copied={copiedLabel}
-          copyFailed={copyFailedLabel}
           resolveLink={resolveLink}
           resolveImage={resolveImage}
         />

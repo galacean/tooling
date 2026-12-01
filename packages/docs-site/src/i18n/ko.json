@@ -1,4 +1,6 @@
 {
+  "searchCategories": "검색 분류",
+  "all": "전체",
   "home": "홈",
   "api": "API",
   "apiPackage": "API 패키지",

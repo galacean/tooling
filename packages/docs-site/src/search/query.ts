@@ -38,6 +38,7 @@ export function searchResults(
   items: SearchResult[],
   query: string,
   locale = 'en',
+  limit = 40,
 ): SearchResult[] {
   const term = normalizeSearchText(query, locale).trim();
 
@@ -83,5 +84,5 @@ export function searchResults(
   return [...scores]
     .sort((left, right) => left[1] - right[1])
     .map(([item]) => item)
-    .slice(0, 40);
+    .slice(0, limit);
 }

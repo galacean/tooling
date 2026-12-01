@@ -1,4 +1,6 @@
 {
+  "searchCategories": "検索カテゴリ",
+  "all": "すべて",
   "home": "ホーム",
   "api": "API",
   "apiPackage": "API パッケージ",

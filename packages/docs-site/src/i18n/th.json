@@ -1,4 +1,6 @@
 {
+  "searchCategories": "หมวดหมู่การค้นหา",
+  "all": "ทั้งหมด",
   "home": "หน้าแรก",
   "api": "API",
   "apiPackage": "แพ็กเกจ API",

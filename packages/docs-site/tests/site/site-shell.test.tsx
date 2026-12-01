@@ -374,9 +374,9 @@ describe('SiteShell preferences', () => {
   });
 
   it.each([
-    { includeAPI: false, label: 'Search manuals', footer: 'Manual', hiddenTerm: 'APIOnlySymbol' },
-    { includeAPI: true, label: commonMessages.en.apiSearchPlaceholder, footer: 'API', hiddenTerm: 'ManualGuide' },
-  ])('limits search to the enabled category ($footer)', async ({ includeAPI, label, footer, hiddenTerm }) => {
+    { includeAPI: false, label: 'Search manuals', category: 'Manual', hiddenTerm: 'APIOnlySymbol' },
+    { includeAPI: true, label: commonMessages.en.apiSearchPlaceholder, category: 'API', hiddenTerm: 'ManualGuide' },
+  ])('limits search to the enabled category ($category)', async ({ includeAPI, label, category, hiddenTerm }) => {
     render(
       <SearchPanel
         locale="en"
@@ -414,10 +414,42 @@ describe('SiteShell preferences', () => {
     const searchInput = screen.getByRole('searchbox', { name: label });
 
     expect(searchInput.getAttribute('placeholder')).toBe(label);
-    expect(document.querySelector('.search-panel-footer')?.textContent).toBe(footer);
+    expect(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: category })).toBeDefined();
     fireEvent.change(searchInput, { target: { value: hiddenTerm } });
 
     expect(await screen.findByText('No results')).toBeDefined();
+  });
+
+  it('filters search results by category without losing matches to the global result limit', async () => {
+    const searchItems: SearchResult[] = [
+      ...Array.from({ length: 45 }, (_, index) => ({
+        category: 'manual' as const,
+        name: `Example manual ${index}`,
+        summary: '', keywords: '', sourceLocale: 'en', url: `/en/manual/${index}`,
+      })),
+      { category: 'api', name: 'Example API', summary: '', keywords: '', sourceLocale: 'en', url: '/en/api/example' },
+    ];
+
+    render(
+      <MemoryRouter>
+        <SearchPanel locale="en" brandLabel="Example" brandMarkURL="/brand.svg" historyKey="test:search"
+          messages={messages} loadItems={async () => searchItems} close={() => undefined} />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Example' } });
+    expect(await screen.findByRole('link', { name: /Example API/ })).toBeDefined();
+    const categories = screen.getByRole('navigation', { name: 'Search categories' });
+
+    expect(within(categories).getByRole('button', { name: /Manual 45/ })).toBeDefined();
+    fireEvent.click(within(categories).getByRole('button', { name: /API/ }));
+    expect(screen.getByRole('link', { name: /Example API/ })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /Example manual 0/ })).toBeNull();
+    expect(within(categories).getByRole('button', { name: /API/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(categories).getByRole('button', { name: /Manual/ }));
+    expect(screen.getByRole('link', { name: /Example manual 0/ })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /Example API/ })).toBeNull();
+    fireEvent.click(within(categories).getByRole('button', { name: /All/ }));
+    expect(screen.getByRole('link', { name: /Example API/ })).toBeDefined();
   });
 
   it('navigates from the crumb label without opening the page menu', async () => {
@@ -607,6 +639,24 @@ describe('SiteShell preferences', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull(),
     );
+  });
+
+  it('retains the search query when the panel closes until it is cleared', async () => {
+    renderSite();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const input = await screen.findByRole('searchbox');
+
+    fireEvent.change(input, { target: { value: 'scene' } });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: /API/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect((await screen.findByRole<HTMLInputElement>('searchbox')).value).toBe('scene');
+    expect(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: /API/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByText('No results')).toBeDefined();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect((await screen.findByRole<HTMLInputElement>('searchbox')).value).toBe('');
   });
 
   it('uses the default locale-scoped search history key', async () => {

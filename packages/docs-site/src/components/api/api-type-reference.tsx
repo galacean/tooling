@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DocsLink as Link } from '../../routing/navigation';
 import type { TypeToken } from '../../data';
@@ -15,7 +16,8 @@ export interface APITypeReferenceTarget {
   sourceLocale?: string;
   originalLabel: string;
   noDescription: string;
-  members: { name: string; href: string }[];
+  membersLabel: string;
+  members: { name: string; href: string; kindLabel: ReactNode }[];
 }
 
 export interface APITypeReferenceProps {
@@ -169,13 +171,19 @@ export function APITypeReference({
             {target.originalLabel}: {target.sourceLocale}
           </small>
         )}
-      <span className="api-reference-members">
-        {target.members.map(member => (
-          <Link key={member.name} to={member.href}>
-            {member.name}
-          </Link>
-        ))}
-      </span>
+      {target.members.length > 0 && (
+        <span className="api-reference-members-section">
+          <strong>{target.membersLabel}</strong>
+          <span className="api-reference-members">
+            {target.members.map(member => (
+              <span className="api-reference-member" key={member.name}>
+                {member.kindLabel}
+                <Link to={member.href}>{member.name}</Link>
+              </span>
+            ))}
+          </span>
+        </span>
+      )}
     </span>
   );
 

@@ -31,6 +31,7 @@ const messages: APITypeDocDetailMessages = {
   definition: 'View definition',
   sourceType: 'Type origin',
   source: 'Source',
+  members: 'Members',
   noDescription: 'No description',
   original: 'Original',
   copy: 'Copy',

@@ -47,6 +47,7 @@ export default function App() {
 `DocsSite` 自带 `BrowserRouter`，应挂载在其他 Router 之外。在应用入口显式导入一次 `@galacean/docs-site/index.css`。
 
 - 首页使用 `slug: null`，普通页面还需提供各语言的 `title`。使用 `bindDocsSitePages` 时，首页渲染函数使用键 `/`，普通页面使用各自的 slug。如果没有名为 `home` 的页面，首页也可使用键 `home`。
+- 普通页面可独立配置 `trailingIcon: 'external'` 显示菜单末尾图标，以及 `external: 'https://example.com/'` 在新标签页打开外部链接；页面原有路由仍可访问。`icon` 控制文档页面切换菜单的前置图标。
 - `manual`：`true` 使用默认数据目录，`false` 关闭手册，`{ dataURL }` 指定独立目录。
 - `api`：提供 `DocsSiteAPIOptions<Locale>` 后开启 API 页面。
 - `dataBaseURL`：位于 `data/` 之前的发布前缀，默认使用 `baseURL`。业务选择本地或 CDN 地址，并将生成数据发布到该位置。

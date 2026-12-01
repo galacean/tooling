@@ -46,6 +46,18 @@ void test('rejects whitespace-only page titles in each configured locale', async
   await assert.rejects(loadDocsProjectConfig('docs.config.json', root), /title\.zh-CN must be a non-empty string/u);
 });
 
+void test('rejects invalid menu icon and external link values', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'docs-project-menu-'));
+
+  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, 'docs.config.json'), JSON.stringify({
+    sourceLocale: 'en',
+    locales: ['en'],
+    pages: [{ slug: 'about', title: { en: 'About' }, trailingIcon: 1, external: ' ' }],
+  }));
+  await assert.rejects(loadDocsProjectConfig('docs.config.json', root), /trailingIcon.*external/u);
+});
+
 void test('loads TypeScript site config and resolves configured paths from repository root', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'docs-site-config-'));
 
@@ -64,6 +76,8 @@ void test('loads TypeScript site config and resolves configured paths from repos
         slug: 'custom-page',
         title: { en: 'Custom page', 'zh-CN': '自定义页面' },
         icon: 'source',
+        trailingIcon: 'external',
+        external: 'https://example.com/tutorials',
       },
     ],
     translationDirectory: 'tmp/docs-tools',
@@ -80,6 +94,8 @@ void test('loads TypeScript site config and resolves configured paths from repos
       slug: 'custom-page',
       title: { 'zh-CN': '自定义页面', en: 'Custom page' },
       icon: 'source',
+      trailingIcon: 'external',
+      external: 'https://example.com/tutorials',
     },
   ]);
   assert.equal(

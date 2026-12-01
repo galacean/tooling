@@ -8,6 +8,7 @@ import type { TypeToken } from '../../data';
 import { apiKindGroup } from './api-kind-label';
 import { APIDescriptionList, APISignaturePanel } from './api-reflection-content';
 import { APIReflectionLayout, APIReflectionSections } from './api-reflection-layout';
+import { partitionInheritedMembers } from './api-reflection-model';
 
 export interface APIReflectionDetailMessages {
   overview: string;
@@ -51,7 +52,8 @@ export function APIReflectionDetail<TReflection extends object> ({
 }: APIReflectionDetailProps<TReflection>) {
   const location = useLocation();
   const value = reflection as unknown as JSONOutput.SomeReflection;
-  const members = childrenOf<JSONOutput.SomeReflection>(value).filter(
+  const allMembers = childrenOf<JSONOutput.SomeReflection>(value);
+  const members = allMembers.filter(
     member =>
       showInherited || !isExternalInherited(member as unknown as TReflection),
   );
@@ -73,6 +75,62 @@ export function APIReflectionDetail<TReflection extends object> ({
 
     groups.set(title, [...(groups.get(title) ?? []), member]);
   }
+
+  const inheritedMembers = showInherited
+    ? members.filter(
+      member =>
+        member.flags.isInherited === true &&
+        isExternalInherited(member as unknown as TReflection),
+    )
+    : [];
+  const toOverviewGroups = (items: typeof members) => {
+    const grouped = new Map<string, typeof members>();
+
+    for (const member of items) {
+      const title = groupName(member.kind);
+
+      grouped.set(title, [...(grouped.get(title) ?? []), member]);
+    }
+
+    return [...grouped].map(([label, groupMembers]) => ({
+      id: `api-group-${apiKindGroup(groupMembers[0]?.kind ?? 0)}`,
+      label,
+      members: groupMembers.map(member => ({
+        id: String(member.id),
+        name: member.name,
+        href: anchorHref(member.name),
+        kindLabel: renderKind(member.kind, true),
+        optional: member.flags.isOptional === true,
+      })),
+    }));
+  };
+  const extendedTypes = isDeclaration(value) ? value.extendedTypes ?? [] : [];
+  const { inheritedByType, inheritedMemberIds } = partitionInheritedMembers(
+    inheritedMembers,
+    extendedTypes,
+  );
+  const extendedRelation = extendedTypes.map((type, index) => {
+    const typeMembers = inheritedByType[index] ?? [];
+
+    return {
+      content: renderType(type),
+      inheritedGroups: toOverviewGroups(typeMembers),
+    };
+  });
+  const relations = [
+    ...(extendedTypes.length === 0
+      ? []
+      : [{ id: 'extends', label: t.extends, types: extendedRelation }]),
+    ...(isDeclaration(value) && value.implementedTypes !== undefined
+      ? [{
+        id: 'implements',
+        label: t.implements,
+        types: value.implementedTypes.map(type => ({
+          content: renderType(type),
+        })),
+      }]
+      : []),
+  ];
 
   function SignatureDetail ({
     signature,
@@ -231,6 +289,10 @@ export function APIReflectionDetail<TReflection extends object> ({
             {renderKind(value.kind, true)} {value.name}
           </>
         }
+        relations={relations}
+        overviewGroups={toOverviewGroups(
+          members.filter(member => !inheritedMemberIds.has(member.id)),
+        )}
         groups={[...groups].map(([label, groupMembers]) => ({
           id: `api-group-${apiKindGroup(groupMembers[0]?.kind ?? 0)}`,
           label,

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { groupAPIReflections, sortAPIReflections } from './api-reflection-kinds';
 import { DocsLink as Link } from '../../routing/navigation';
 import type { APIManifestPackage, APISymbol } from '../../data';
 import { SelectControl } from '../shared';
@@ -22,23 +23,11 @@ export function APISymbolMenu({
   renderKind,
   onSelect,
 }: APISymbolMenuProps) {
-  const grouped = new Map<string, APISymbol[]>();
-
-  for (const symbol of symbols) {
-    const group = getGroupLabel(symbol.kind);
-
-    const members = grouped.get(group);
-
-    if (members === undefined) {
-      grouped.set(group, [symbol]);
-    } else {
-      members.push(symbol);
-    }
-  }
+  const grouped = groupAPIReflections(sortAPIReflections(symbols), getGroupLabel);
 
   return (
     <nav className="api-menu" aria-label={ariaLabel}>
-      {[...grouped].map(([name, items]) => (
+      {grouped.map(([name, items]) => (
         <section className="api-menu-group" key={name}>
           <h2>{name}</h2>
           <ul>

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APIComment,
   APIDescriptionList,
-  APISignaturePanel,
+  APIDetailPanel,
   APISourceLinks,
 } from '../../src/components/api/api-reflection-content';
 import { APIKindLabel } from '../../src/components/api/api-kind-label';
@@ -20,7 +20,6 @@ import { APITypeReference } from '../../src/components/api/api-type-reference';
 
 const messages = {
   noDescription: 'No description',
-  original: 'Original',
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Copy failed',
@@ -38,16 +37,15 @@ describe('shared API reflection content', () => {
               name: 'Result',
               href: '/en/api/example/current/Result/',
               definitionLabel: 'Definition',
-              locale: 'zh-CN',
               signatures: [[{ text: 'Result(): string', role: 'name' }]],
               summary: 'A result type.',
-              sourceLocale: 'en',
-              originalLabel: 'Original',
               noDescription: 'None',
+              membersLabel: 'Members',
               members: [
                 {
                   name: 'value',
                   href: '/en/api/example/current/Result/#value',
+                  kindLabel: <APIKindLabel kind={1024} label="Properties" compact />,
                 },
               ],
             }}
@@ -62,7 +60,10 @@ describe('shared API reflection content', () => {
     expect(markup).toContain('aria-label="Result Definition"');
     expect(markup).toContain('href="/en/api/example/current/Result/"');
     expect(markup).toContain('A result type.');
-    expect(markup).toContain('Original: en');
+    expect(markup).not.toContain('Original:');
+    expect(markup).toContain('class="api-reference-members-section"');
+    expect(markup).toContain('<strong>Members</strong>');
+    expect(markup).toContain('api-kind-properties is-compact');
     expect(markup).toContain('href="/en/api/example/current/Result/#value"');
   });
 
@@ -77,11 +78,10 @@ describe('shared API reflection content', () => {
             name: 'External',
             href: '/local/External/',
             definitionLabel: 'Definition',
-            locale: 'en',
             signatures: [],
             summary: '',
-            originalLabel: 'Original',
             noDescription: 'None',
+            membersLabel: 'Members',
             members: [],
           }}
         />
@@ -108,11 +108,10 @@ describe('shared API reflection content', () => {
               name: 'Result',
               href: '/api/Result/',
               definitionLabel: 'Definition',
-              locale: 'en',
-              signatures: [],
+                signatures: [],
               summary: 'A result type.',
-              originalLabel: 'Original',
               noDescription: 'None',
+              membersLabel: 'Members',
               members: [],
             }}
           />
@@ -149,28 +148,21 @@ describe('shared API reflection content', () => {
     expect(keys).toEqual([0, 1]);
   });
 
-  it.each([undefined, 'fr', 'ja'])(
-    'renders consumer links and source locale %s',
-    sourceLocale => {
+  it.each(['fr', 'ja', 'ar'])(
+    'renders consumer links without language-origin markers in %s',
+    locale => {
       const markup = renderToStaticMarkup(
         <MemoryRouter>
           <APIComment
-            text="[Guide](./guide.md)"
-            locale="fr"
-            sourceLocale={sourceLocale}
-            getLocaleLabel={locale => `Language ${locale}`}
-            messages={messages}
+            text="[Guide](./guide.md)" locale={locale} messages={messages}
             resolveLink={() => '/fr/manual/'}
           />
         </MemoryRouter>,
       );
 
       expect(markup).toContain('href="/fr/manual/"');
-      if (sourceLocale === 'ja') {
-        expect(markup).toContain('Original: Language ja');
-      } else {
-        expect(markup).not.toContain('api-original-locale');
-      }
+      expect(markup).toContain(`lang="${locale}"`);
+      expect(markup).not.toContain('Original:');
     },
   );
 
@@ -179,8 +171,6 @@ describe('shared API reflection content', () => {
       <APIComment
         text={undefined}
         locale="fr"
-        sourceLocale={undefined}
-        getLocaleLabel={locale => locale}
         messages={messages}
         empty={empty}
       />,
@@ -226,10 +216,11 @@ describe('shared API reflection content', () => {
 
   it('wraps consumer signature rows in the shared signature panel', () => {
     const markup = renderToStaticMarkup(
-      <APISignaturePanel
+      <APIDetailPanel
         items={[
           {
             key: 'signature',
+            variant: 'signature',
             label: 'Signature',
             content: <code>convert(input)</code>,
           },
@@ -239,7 +230,7 @@ describe('shared API reflection content', () => {
     );
 
     expect(markup).toContain(
-      '<div class="api-signature-panel"><dl class="api-descriptions">',
+      '<div class="api-detail-panel"><dl class="api-descriptions">',
     );
     expect(markup).toContain(
       '<dt>Signature</dt><dd><code>convert(input)</code></dd>',
@@ -268,6 +259,37 @@ describe('shared API reflection content', () => {
         <APIReflectionSections
           overviewLabel="Overview"
           reflectionLabel={<strong>Example</strong>}
+          relations={[
+            {
+              id: 'extends',
+              label: 'Extends',
+              types: [
+                {
+                  content: <code key="base">Base</code>,
+                  inheritedGroups: [
+                    {
+                      id: 'inherited-methods',
+                      label: 'Methods',
+                      members: [
+                        {
+                          id: '12',
+                          name: 'inheritedRun',
+                          href: '#inheritedRun',
+                          kindLabel: <span>Method</span>,
+                          children: <p>Inherited docs</p>,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'implements',
+              label: 'Implements',
+              types: [{ content: <code key="contract">Contract</code> }],
+            },
+          ]}
           groups={[
             {
               id: 'api-group-methods',
@@ -299,6 +321,12 @@ describe('shared API reflection content', () => {
 
     expect(markup).toContain('id="api-overview"');
     expect(markup).toContain('<strong>Example</strong>');
+    expect(markup).toContain('<details open=""><summary>Extends</summary>');
+    expect(markup).toContain('<details><summary>Methods</summary>');
+    expect(markup).toContain('Extends');
+    expect(markup).toContain('<code>Base</code>');
+    expect(markup).toContain('href="#inheritedRun"');
+    expect(markup).toContain('<code>Contract</code>');
     expect(markup).toContain('id="api-group-methods"');
     expect(markup).toContain('href="#run"');
     expect(markup).toContain('id="stop"');

@@ -9,6 +9,7 @@ import {
   parseProject,
 } from '@galacean/docs-site';
 import type { APIManifest, SearchRecord } from '@galacean/docs-site';
+import { readCustomSearchSources } from './custom-sources';
 import { getErrorCode } from '../fs-errors';
 import { assertNoSymlinkPath, isSafePathSegment } from '../path-validation';
 import type { ResolvedDocsBuildConfig } from '../config/types';
@@ -293,11 +294,13 @@ export async function buildSearchIndexes(
   }
   const outputDirectory = path.join(dataRoot, 'search');
   const counts: Record<string, number> = {};
+  const customResults = await readCustomSearchSources(config);
 
   await assertNoSymlinkPath(config.repositoryRoot, outputDirectory);
   await mkdir(outputDirectory, { recursive: true });
   for (const locale of config.locales) {
     const results = [
+      ...(customResults.get(locale) ?? []),
       ...(manifest === undefined
         ? []
         : await buildAPIResults(config, manifest, locale)),

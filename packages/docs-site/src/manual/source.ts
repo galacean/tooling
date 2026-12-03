@@ -119,6 +119,7 @@ export function createManualSource({
           typeof item['slug'] === 'string' &&
           isLocalized(item['title']) &&
           isLocalized(item['group']) &&
+          (item['section'] === undefined || isLocalized(item['section'])) &&
           (item['parent'] === undefined ||
             typeof item['parent'] === 'string') &&
           (item['format'] === undefined ||
@@ -186,11 +187,12 @@ export function createManualSource({
       checkLocale(locale);
       const navigation = await navigationData();
 
-      return navigation.map(({ slug, title, group, parent, contentLocales }) => ({
+      return navigation.map(({ slug, title, group, section, parent, contentLocales }) => ({
         ...(contentLocales === undefined ? {} : { alternateLocales: manualAlternateLocales(locales, contentLocales) }),
         slug,
         title: title[locale]!,
         group: group[locale]!,
+        ...(section === undefined ? {} : { section: section[locale]! }),
         ...(parent === undefined ? {} : { parent }),
       }));
     },

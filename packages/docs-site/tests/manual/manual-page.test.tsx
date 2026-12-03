@@ -82,6 +82,44 @@ afterEach(() => {
 });
 
 describe('ManualPage navigation', () => {
+  it('renders collection headings without menu toggles or extra indentation and keeps source groups independent', async () => {
+    renderManualPage(undefined, [
+      { slug: 'overview', title: 'Overview', group: '', section: 'User documentation' },
+      { slug: 'intro', title: 'Intro', group: 'Basics', section: 'User documentation' },
+      { slug: 'developer-intro', title: 'Developer intro', group: 'Basics', section: 'Developer documentation' },
+      { slug: 'changelog', title: 'Changelog', group: '', section: 'Developer documentation' },
+    ]);
+    await screen.findAllByRole('link', { name: 'Changelog' });
+    const sidebar = document.querySelector<HTMLElement>('.manual-sidebar')!;
+    const mobile = document.querySelector<HTMLElement>('.manual-mobile-directory')!;
+
+    for (const container of [sidebar, mobile]) {
+      expect([...container.querySelectorAll('.manual-nav-section-heading')].map(heading => heading.textContent)).toEqual([
+        'User documentation', 'Developer documentation',
+      ]);
+      expect(container.querySelectorAll('.manual-nav-section-heading button, .manual-nav-section-heading a')).toHaveLength(0);
+      expect([...container.querySelectorAll('.manual-nav-group-heading')].map(button => button.textContent)).toEqual(['Basics', 'Basics']);
+      expect(container.querySelector('.manual-nav-root-pages .manual-nav-row')?.getAttribute('style')).toContain('--manual-nav-depth: 0px');
+      expect(container.querySelector('.manual-nav-group-heading')?.getAttribute('style')).toContain('--manual-nav-depth: 0px');
+      expect([...container.querySelectorAll('a')].at(-1)?.textContent).toBe('Changelog');
+    }
+    const [userSection, developerSection] = [...sidebar.querySelectorAll<HTMLElement>('.manual-nav-section')];
+
+    fireEvent.click(within(userSection!).getByRole('button', { name: 'Collapse menu Basics' }));
+    expect(within(userSection!).queryByRole('link', { name: 'Intro' })).toBeNull();
+    expect(within(developerSection!).getByRole('link', { name: 'Developer intro' })).toBeDefined();
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Collapse all' }));
+    expect(within(sidebar).getByRole('link', { name: 'Overview' })).toBeDefined();
+    expect(within(sidebar).getByRole('link', { name: 'Changelog' })).toBeDefined();
+    expect(within(sidebar).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+      'User documentation', 'Developer documentation',
+    ]);
+    expect(within(sidebar).getByRole('button', { name: 'Expand all' })).toBeDefined();
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Locate current page' }));
+    expect(within(userSection!).getByRole('link', { name: 'Intro' })).toBeDefined();
+    expect(within(developerSection!).queryByRole('link', { name: 'Developer intro' })).toBeNull();
+  });
+
   it.each(['en', 'zh-CN'])('uses configured manual labels for %s', async locale => {
     const labels = {
       ...messages,

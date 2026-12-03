@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Link, useLocation } from 'react-router-dom';
-import { commonMessages, DocsSite } from '@galacean/docs-site';
+import { commonMessages, DocsPageLayout, DocsSite } from '@galacean/docs-site';
 import type {
   DocsRoutePaths,
   DocsSitePage,
@@ -95,6 +95,55 @@ afterEach(() => {
 });
 
 describe('DocsSite routing', () => {
+  it('uses the documentation shell for custom workspaces and synchronizes sidebar collapse', async () => {
+    window.history.replaceState({}, '', '/en/workspace/');
+    renderSite('/', '/', false, undefined, [{
+      slug: 'workspace', title: { en: 'Workspace', 'zh-CN': '工作区' }, layout: 'document',
+      render: () => (
+        <DocsPageLayout title="Basic example" sidebarLabel="Examples" sidebar={<Link to="/en/workspace/?sample=basic">Basic</Link>}>
+          <p>Example workspace</p>
+        </DocsPageLayout>
+      ),
+    }]);
+
+    await screen.findByText('Example workspace');
+    expect(document.querySelector('.document-shell .docs-shell-title')?.textContent).toBe('Basic example');
+    expect(document.querySelector('.site-header')).toBeNull();
+    expect(document.querySelector('.site-footer')).toBeNull();
+    expect(document.querySelector('.docs-page-switcher-current')?.textContent).toBe('Workspace');
+
+    const directory = screen.getByRole('button', { name: 'Examples' });
+    const sampleLink = screen.getByRole('link', { name: 'Basic' });
+
+    fireEvent.click(directory);
+    expect(directory.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(sampleLink);
+    expect(directory.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse directory' }));
+    expect(document.querySelector('.document-shell.is-sidebar-collapsed')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand directory' }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand directory' }));
+    expect(document.querySelector('.document-shell.is-sidebar-collapsed')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch page' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Home' }));
+    expect(await screen.findByText('home:zh-CN')).toBeDefined();
+    expect(document.querySelector('.site-header')).not.toBeNull();
+  });
+
+  it('omits the default footer when a custom page owns its footer', async () => {
+    window.history.replaceState({}, '', '/en/branded/');
+    renderSite('/', '/', false, undefined, [{
+      slug: 'branded', title: { en: 'Branded', 'zh-CN': '品牌页' }, footer: false,
+      render: () => <footer>Product footer</footer>,
+    }]);
+
+    expect(await screen.findByText('Product footer')).toBeDefined();
+    expect(document.querySelectorAll('footer')).toHaveLength(1);
+    expect(document.querySelector('.site-footer')).toBeNull();
+  });
+
   it('uses locale and theme defaults when only search history is configured', async () => {
     const values = new Map([
       ['locale', 'en'],
@@ -252,6 +301,8 @@ describe('DocsSite routing', () => {
         slug: 'custom-page',
         title: { en: 'Custom page', 'zh-CN': '自定义页面' },
         icon: 'source',
+        trailingIcon: 'external',
+        external: 'https://example.com/tutorials',
         render: locale => (
           <h1>{locale === 'en' ? 'Custom page' : '自定义页面'}</h1>
         ),
@@ -263,10 +314,49 @@ describe('DocsSite routing', () => {
 
     const customPageItem = screen.getByRole('menuitem', { name: 'Custom page' });
 
-    expect(customPageItem.getAttribute('href')).toBe('/en/custom-page/');
+    expect(customPageItem.getAttribute('href')).toBe('https://example.com/tutorials');
+    expect(customPageItem.getAttribute('target')).toBe('_blank');
+    expect(customPageItem.getAttribute('rel')).toBe('noopener noreferrer');
     expect(customPageItem.querySelector('svg')?.getAttribute('data-icon')).toBe(
       'source',
     );
+    expect(customPageItem.querySelector('span + svg')?.getAttribute('data-icon')).toBe('external');
+  });
+
+  it('configures external links and right icons independently in desktop and mobile menus', async () => {
+    window.history.replaceState({}, '', '/en/external-page');
+    renderSite('/', '/', false, undefined, [
+      {
+        slug: 'icon-page',
+        title: { en: 'Icon page', 'zh-CN': '图标页面' },
+        trailingIcon: 'external',
+        render: () => <h1>Icon page content</h1>,
+      },
+      {
+        slug: 'external-page',
+        title: { en: 'External page', 'zh-CN': '外部页面' },
+        external: 'https://example.com/tutorials',
+        render: () => <h1>External page content</h1>,
+      },
+    ]);
+
+    expect(await screen.findByRole('heading', { name: 'External page content' })).toBeDefined();
+    const iconLinks = screen.getAllByRole('link', { name: 'Icon page', hidden: true });
+    const externalLinks = screen.getAllByRole('link', { name: 'External page', hidden: true });
+
+    expect(iconLinks).toHaveLength(2);
+    expect(externalLinks).toHaveLength(2);
+    for (const link of iconLinks) {
+      expect(link.getAttribute('href')).toBe('/en/icon-page/');
+      expect(link.getAttribute('target')).toBeNull();
+      expect(link.querySelector('svg')?.getAttribute('data-icon')).toBe('external');
+    }
+    for (const link of externalLinks) {
+      expect(link.getAttribute('href')).toBe('https://example.com/tutorials');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.querySelector('svg')).toBeNull();
+    }
   });
 
   it('loads manual data from a base separate from the route basename', async () => {

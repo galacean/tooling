@@ -17,6 +17,33 @@ const navigation = [
 ];
 
 describe('shared manual content client', () => {
+  it('projects collection section labels separately from source groups', async () => {
+    const developer = { 'zh-CN': '开发文档', en: 'Developer documentation' };
+    const data = [
+      { ...navigation[0], slug: 'product', section: { 'zh-CN': '用户文档', en: 'User documentation' } },
+      { ...navigation[0], slug: 'developer', section: developer },
+      { ...navigation[0], slug: 'changelog', group: { 'zh-CN': '', en: '' }, section: developer },
+    ];
+    const source = createManualSource({ baseURL: '/', locales, fetcher: async () => Response.json(data) });
+    const pages = await source.loadNavigation('en');
+
+    expect(pages.map(page => page.group)).toEqual(['Guide', 'Guide', '']);
+    expect(pages.map(page => page.section)).toEqual([
+      'User documentation', 'Developer documentation', 'Developer documentation',
+    ]);
+    expect((await source.loadNavigation('zh-CN')).map(page => page.section)).toEqual([
+      '用户文档', '开发文档', '开发文档',
+    ]);
+  });
+
+  it('rejects section headings with missing locale labels', async () => {
+    const source = createManualSource({ baseURL: '/', locales,
+      fetcher: async () => Response.json([{ ...navigation[0], section: { en: 'Guides' } }]),
+    });
+
+    await expect(source.loadNavigation('en')).rejects.toThrow('Invalid manual navigation data');
+  });
+
   it('caches valid navigation, projects localized labels, and extracts headings', async () => {
     const fetcher: typeof fetch = vi.fn(async (input: RequestInfo | URL) =>
       String(input).endsWith('.json')

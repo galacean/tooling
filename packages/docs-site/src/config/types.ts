@@ -1,10 +1,22 @@
 import type { DocsRoutePaths, DocsRoutes } from '../routing/paths';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { CommonSiteMessages, DocsI18nOptions } from '../i18n/messages';
 import type { DocsSiteStorageKeyOverrides, DocsSiteStorageKeys } from '../preferences/storage';
 import type { IconName } from '../components/shared/icon';
+import type { SearchCategoryDeclaration } from '../search/categories';
 
 export type DocsSiteMessages = CommonSiteMessages & { manualIntro: string };
+
+/** Public theme and layout tokens scoped to the site's DocsRoot. */
+export type DocsSiteStyle = CSSProperties & {
+  [key: `--site-${string}`]: string | number | undefined;
+};
+
+export interface DocsSiteAppearance {
+  /** Use mark when the image already includes the product name. */
+  brandMode?: 'mark-and-label' | 'mark';
+  style?: DocsSiteStyle;
+}
 
 export interface DocsDataBaseURLs {
   production?: string;
@@ -20,11 +32,17 @@ export interface DocsSiteAPIOptions<TLocale extends string = string> {
 export type DocsSitePageDeclaration<TLocale extends string = string, TIcon extends string = IconName> =
   ({ slug: null } | { slug: string; title: Readonly<Record<TLocale, string>> }) & {
     icon?: TIcon;
+    trailingIcon?: TIcon;
+    external?: string;
     seo?: { description?: Readonly<Partial<Record<TLocale, string>>> };
   };
 
 export type DocsSitePage<TLocale extends string> = DocsSitePageDeclaration<TLocale> & {
   render: (locale: TLocale) => ReactNode;
+  /** Use the compact documentation header and section switcher for a custom page. */
+  layout?: 'site' | 'document';
+  /** Disable the default site footer when the page supplies its own. */
+  footer?: boolean;
 };
 
 export interface DocsSiteOptions<TLocale extends string> {
@@ -37,6 +55,7 @@ export interface DocsSiteOptions<TLocale extends string> {
   defaultLocale: TLocale;
   brandLabel: string;
   brandMarkURLs: Readonly<{ light: string; dark: string }>;
+  appearance?: DocsSiteAppearance;
   docsBrandMarkURLs?: Readonly<{ light: string; dark: string }>;
   githubHref?: string;
   storageKeys?: DocsSiteStorageKeyOverrides;
@@ -48,6 +67,7 @@ export interface DocsSiteOptions<TLocale extends string> {
   api?: DocsSiteAPIOptions<TLocale>;
   siteOrigin?: string;
   getSearchDataURL?: (locale: TLocale) => string;
+  search?: { categories?: readonly SearchCategoryDeclaration<TLocale>[] };
 }
 
 export type ResolvedDocsSiteOptions<TLocale extends string> = Omit<

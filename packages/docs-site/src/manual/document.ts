@@ -4,6 +4,8 @@ export interface ManualNavigationItem<TLocale extends string> {
   translationStatus?: Readonly<Record<TLocale, string>>;
   title: Record<TLocale, string>;
   group: Record<TLocale, string>;
+  /** Optional section heading supplied by the manual collection. */
+  section?: Readonly<Record<TLocale, string>>;
   parent?: string;
   format?: Readonly<Record<TLocale, ManualContentFormat>>;
   lastModified?: Readonly<Record<TLocale, string>>;
@@ -31,6 +33,7 @@ export interface ManualNavigationPage {
   alternateLocales?: string[];
   title: string;
   group: string;
+  section?: string;
   parent?: string;
 }
 

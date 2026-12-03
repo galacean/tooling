@@ -9,6 +9,8 @@ export interface DocsPageSwitcherItem {
   label: string;
   href: string;
   icon: IconName;
+  trailingIcon?: IconName;
+  external?: string;
 }
 
 export function DocsPageSwitcher({
@@ -140,15 +142,17 @@ export function DocsPageSwitcher({
           {items.map(item => (
             <DocsLink
               key={item.key}
-              to={item.href}
+              to={item.external ?? item.href}
+              {...(item.external === undefined ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
               role="menuitem"
               tabIndex={-1}
               className="docs-dropdown-item"
-              aria-current={item.href === currentHref ? 'page' : undefined}
+              aria-current={item.external === undefined && item.href === currentHref ? 'page' : undefined}
               onClick={() => setOpen(false)}
             >
               <Icon name={item.icon} />
               <span>{item.label}</span>
+              {item.trailingIcon !== undefined && <Icon name={item.trailingIcon} className="site-nav-trailing-icon" />}
             </DocsLink>
           ))}
         </div>

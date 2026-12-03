@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from '../router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commonMessages, parseSearch, searchResults } from '@galacean/docs-site';
+import { commonMessages, createDocsRoutes, parseSearch, parseSearchCategories, resolveSearchItems, searchPageHref, searchResults } from '@galacean/docs-site';
 import type { SearchResult } from '@galacean/docs-site';
 import { SearchPanel } from '../../src/components/search/search-panel';
 import type {
@@ -26,7 +26,6 @@ const messages: SearchPanelMessages = {
   searchHistoryEmpty: 'No recent searches',
   noResults: 'No results',
   delete: 'Delete',
-  original: 'Original',
   api: 'API',
   manual: 'Manual',
 };
@@ -49,6 +48,27 @@ const items = [
 ];
 
 describe('shared search query', () => {
+  it('validates custom categories and resolves page queries separately from external URLs', () => {
+    const categories = [{ key: 'examples', title: { en: 'Examples' }, page: 'playground', icon: 'gamepad' }];
+
+    expect(parseSearchCategories(categories, ['en'])).toEqual(categories);
+    for (const invalid of [[{ ...categories[0], key: 'all' }], [{ ...categories[0], key: 'api' }], [...categories, ...categories], [{ ...categories[0], title: {} }], [{ ...categories[0], icon: 'invalid' }]]) {
+      expect(() => parseSearchCategories(invalid, ['en'])).toThrow('Invalid custom search categories');
+    }
+    const base = { category: 'examples', name: 'Scene', summary: '', keywords: '', sourceLocale: 'en' };
+    const page = { kind: 'page', locale: 'en', slug: 'playground', query: { sample: 'react-点击 & 拖拽' }, anchor: 'code' };
+    const external = { kind: 'external', locale: 'en', url: 'https://video.example/watch?id=1' };
+    const records = parseSearch([{ ...base, target: page }, { ...base, target: external }], ['en']);
+    const items = resolveSearchItems(records, { page: target => searchPageHref(createDocsRoutes({ home: '/site/:locale/' }), target) });
+
+    expect(new URL(items[0]!.url, 'https://local.test').searchParams.get('sample')).toBe('react-点击 & 拖拽');
+    expect(items[0]!.url).toMatch(/^\/site\/en\/playground\/\?sample=.*#code$/u);
+    expect(items[1]!.url).toBe(external.url);
+    for (const target of [{ ...external, url: 'javascript:alert(1)' }, { ...page, slug: '../escape' }, { ...page, query: { sample: 1 } }, { ...page, locale: 'fr' }]) {
+      expect(() => parseSearch([{ ...base, target }], ['en'])).toThrow('Invalid search index');
+    }
+  });
+
   it('requires two characters, ignores case and whitespace, and prioritizes names', () => {
     expect(searchResults(items, 'v')).toEqual([]);
     expect(
@@ -108,6 +128,18 @@ describe('shared search query', () => {
 });
 
 describe('shared SearchPanel', () => {
+  it('renders a loading state in the first frame of an uncached retained query', () => {
+    const markup = renderToStaticMarkup(<SearchPanel
+      locale="en" brandLabel="Docs" brandMarkURL="/logo.svg" historyKey="search:en"
+      messages={messages} categories={[{ key: 'api', label: 'API' }]} initialQuery="Player"
+      loadItems={async () => []} close={() => undefined}
+    />);
+
+    expect(markup).toContain('Loading');
+    expect(markup).not.toContain('No results');
+    expect(markup).not.toContain('No recent searches');
+  });
+
   it('renders consumer-provided copy, brand, and empty history state', () => {
     const props: SearchPanelProps = {
       locale: 'en',
@@ -115,6 +147,7 @@ describe('shared SearchPanel', () => {
       brandMarkURL: '/brand.svg',
       historyKey: 'example:site:search:en',
       messages,
+      categories: [{ key: 'manual', label: 'Manual' }, { key: 'api', label: 'API' }],
       loadItems: async () => items,
 
       close: () => undefined,
@@ -125,7 +158,7 @@ describe('shared SearchPanel', () => {
     expect(markup).toContain('src="/brand.svg"');
     expect(markup).toContain('EXAMPLE DOCS / EN');
     expect(markup).toContain('No recent searches');
-    expect(markup).toContain('class="search-panel-footer"');
+    expect(markup).not.toContain('class="search-panel-footer"');
     expect(markup).not.toContain('>Clear</button>');
   });
 });
@@ -188,7 +221,7 @@ describe('shared SiteShell', () => {
       expect(markup).toContain('<main>Article content</main>');
       expect(markup).not.toContain('Design Bridge');
       if (pageKind === 'api') {
-        expect(markup).toContain('class="site-shell api-shell"');
+        expect(markup).toMatch(/class="[^"]*\bapi-shell\b[^"]*"/u);
       }
       if (pageKind === 'other') {
         expect(markup).toContain('class="site-footer"');

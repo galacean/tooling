@@ -66,7 +66,7 @@ function findCyclicSlugs(
   return cyclicSlugs;
 }
 
-export function buildManualNavigationGroups(pages: ManualNavigationPage[]) {
+export function buildManualNavigationGroups(pages: ManualNavigationPage[], keyPrefix = '') {
   const nodes: ManualNavigationNode[] = pages.map(page => ({
     ...page,
     children: [],
@@ -94,7 +94,7 @@ export function buildManualNavigationGroups(pages: ManualNavigationPage[]) {
     if (segments.length === 0) {
       group = {
         title: '',
-        key: `ungrouped:${node.slug}`,
+        key: `${keyPrefix}ungrouped:${node.slug}`,
         pages: [node],
         groups: [],
         items: [node],
@@ -119,7 +119,7 @@ export function buildManualNavigationGroups(pages: ManualNavigationPage[]) {
 
       if (group === undefined) {
         const occurrence = groupOccurrences.get(pathKey) ?? 0;
-        const key = path.join(' / ');
+        const key = keyPrefix + path.join(' / ');
 
         group = {
           title: segment,
@@ -142,6 +142,30 @@ export function buildManualNavigationGroups(pages: ManualNavigationPage[]) {
   }
 
   return groups;
+}
+
+export function buildManualNavigationSections(pages: ManualNavigationPage[]) {
+  const sections: { title: string | undefined; pages: ManualNavigationPage[] }[] = [];
+
+  for (const page of pages) {
+    const previous = sections.at(-1);
+
+    if (previous !== undefined && previous.title === page.section) {
+      previous.pages.push(page);
+    } else {
+      sections.push({ title: page.section, pages: [page] });
+    }
+  }
+
+  return sections.map(({ title, pages }, index) => {
+    const key = `section:${index}`;
+
+    return {
+      title,
+      key,
+      groups: buildManualNavigationGroups(pages, sections.length === 1 && title === undefined ? '' : `${key}:`),
+    };
+  });
 }
 
 export function flattenManualGroups(

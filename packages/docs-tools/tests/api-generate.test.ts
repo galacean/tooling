@@ -8,6 +8,7 @@ import { test } from 'vitest';
 import { ReflectionKind } from 'typedoc';
 import type { JSONOutput } from 'typedoc';
 import {
+  collectPublicExports,
   collectTypeDocReflections,
   externalizeTypeDocDependencies,
   generateAPIDocumentation,
@@ -351,7 +352,7 @@ void test('builds the configured package version from the local workspace when v
   );
 });
 
-void test('generates repository-relative source links for nested package files', async t => {
+void test('generates source links and namespace re-exports from nested package files', async t => {
   const values = await fixture();
 
   t.onTestFinished(() =>
@@ -372,7 +373,7 @@ void test('generates repository-relative source links for nested package files',
   );
   await writeFile(
     path.join(sourceDirectory, 'index.ts'),
-    "export type { Widget } from './model/widget';\n",
+    "export type { Widget } from './model/widget';\nexport * as model from './model/widget';\n",
   );
   await execFileAsync('git', ['init', '--quiet'], { cwd: values.repositoryRoot });
   await execFileAsync('git', [
@@ -394,7 +395,10 @@ void test('generates repository-relative source links for nested package files',
     const reflections = collectTypeDocReflections(
       snapshot.value as JSONOutput.ProjectReflection,
     );
-    const widget = [...reflections.values()].find(item => item.name === 'Widget');
+    const namespace = [...reflections.values()].find(item => item.name === 'model');
+
+    assert.equal(namespace?.kind, ReflectionKind.Namespace);
+    const widget = [...reflections.values()].find(item => item.name === 'Widget' && item.kind === ReflectionKind.Interface);
 
     assert.ok(widget && 'sources' in widget);
     assert.deepEqual(widget.sources, [{
@@ -470,4 +474,36 @@ void test('requires fixed API versions through the mjs CLI', async t => {
     stderr,
     /api generate requires api\.repository and api\.versions configuration/u,
   );
+});
+
+void test('excludes hidden and ignored declaration exports just like TypeDoc', async () => {
+  const values = await fixture();
+
+  try {
+    await writeFile(path.join(values.packageDirectory, 'dist/index.d.ts'), [
+      'export interface Widget { title: string; }',
+      '/** @hidden */ export declare class HiddenUtility {}',
+      '/** @ignore */ export declare class IgnoredUtility {}',
+      '/** @internal */ export declare class InternalUtility {}',
+    ].join('\n'));
+    assert.deepEqual(collectPublicExports(values.config.apiPackages![0]!).get('root'), ['Widget']);
+  } finally {
+    await rm(values.repositoryRoot, { recursive: true, force: true });
+  }
+});
+
+void test('documents locally declared exports and aliases without copying dependency barrels', async t => {
+  const values = await fixture();
+
+  t.onTestFinished(() => rm(values.repositoryRoot, { recursive: true, force: true }));
+  const dependency = path.join(values.repositoryRoot, 'packages/dependency');
+
+  await mkdir(dependency, { recursive: true });
+  await writeFile(path.join(dependency, 'index.d.ts'), 'export declare class Dependency {}');
+  await writeFile(path.join(values.packageDirectory, 'dist/index.d.ts'), [
+    "export * from '../../dependency/index';",
+    'export interface Widget { title: string; }',
+    "export { Widget as Alias } from './index';",
+  ].join('\n'));
+  assert.deepEqual(collectPublicExports(values.config.apiPackages![0]!).get('root'), ['Alias', 'Widget']);
 });

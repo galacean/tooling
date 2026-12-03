@@ -1,6 +1,7 @@
 import type { SVGProps } from 'react';
 import {
   RiArrowRightLine,
+  RiArrowRightUpLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiArrowDownSFill,
@@ -14,8 +15,10 @@ import {
   RiEyeLine,
   RiFocus3Line,
   RiFullscreenLine,
+  RiGamepadLine,
   RiGithubFill,
   RiHomeLine,
+  RiLightbulbLine,
   RiListUnordered,
   RiMenuFoldLine,
   RiMenuLine,
@@ -29,6 +32,7 @@ import {
   RiSunLine,
   RiTimeLine,
   RiTranslate2,
+  RiVideoLine,
   RiZoomInLine,
   RiZoomOutLine,
 } from '@remixicon/react';
@@ -42,8 +46,12 @@ const icons = {
   play: RiPlayLine,
   close: RiCloseLine,
   arrow: RiArrowRightLine,
+  external: RiArrowRightUpLine,
   top: RiArrowUpLine,
   source: RiCodeLine,
+  gamepad: RiGamepadLine,
+  video: RiVideoLine,
+  lightbulb: RiLightbulbLine,
   refresh: RiRefreshLine,
   language: RiTranslate2,
   directory: RiListUnordered,
@@ -70,6 +78,10 @@ const icons = {
 } as const;
 
 export type IconName = keyof typeof icons;
+
+export function isIconName(value: unknown): value is IconName {
+  return typeof value === 'string' && Object.hasOwn(icons, value);
+}
 
 export function Icon({
   name,

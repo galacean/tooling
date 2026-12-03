@@ -13,6 +13,9 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/core';
 import typescript from 'highlight.js/lib/languages/typescript';
+import javascript from 'highlight.js/lib/languages/javascript';
+import java from 'highlight.js/lib/languages/java';
+import objectivec from 'highlight.js/lib/languages/objectivec';
 import json from 'highlight.js/lib/languages/json';
 import bash from 'highlight.js/lib/languages/bash';
 import plaintext from 'highlight.js/lib/languages/plaintext';
@@ -93,12 +96,15 @@ function useImageViewer(messages: ImageViewerMessages) {
   return { showImage, viewer };
 }
 
-hljs.registerLanguage('ts', typescript);
 hljs.registerLanguage('typescript', typescript);
+hljs.registerLanguage('javascript', javascript);
+hljs.registerLanguage('java', java);
+hljs.registerLanguage('objectivec', objectivec);
 hljs.registerLanguage('json', json);
 hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('plaintext', plaintext);
 hljs.registerLanguage('xml', xml);
+hljs.registerAliases('vue', { languageName: 'xml' });
 
 function highlightCodeBlock(code: HTMLElement) {
   if (code.dataset['highlighted'] !== undefined) {

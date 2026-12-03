@@ -1,8 +1,11 @@
 import { DocsLink } from '../../routing/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../shared';
 import { searchResults } from '../../search';
-import type { SearchResult } from '../../search';
+import type { SearchCategory, SearchResult } from '../../search';
+import { groupSearchItems } from './search-panel-model';
+import { useSearchHistory } from './use-search-history';
+import { useSearchItems } from './use-search-items';
 
 export interface SearchPanelMessages {
   search: string;
@@ -19,9 +22,10 @@ export interface SearchPanelMessages {
   searchHistoryEmpty: string;
   noResults: string;
   delete: string;
-  original: string;
   api: string;
   manual: string;
+  searchCategories?: string;
+  all?: string;
 }
 
 export interface SearchPanelProps {
@@ -30,8 +34,11 @@ export interface SearchPanelProps {
   brandMarkURL: string;
   historyKey: string;
   messages: SearchPanelMessages;
-  includeAPI?: boolean;
-  includeManual?: boolean;
+  categories: readonly SearchCategory[];
+  initialQuery?: string;
+  onQueryChange?: (query: string) => void;
+  initialCategory?: string;
+  onCategoryChange?: (category: string) => void;
   loadItems: (locale: string) => Promise<SearchResult[]>;
   close: () => void;
 }
@@ -50,91 +57,41 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
+const emptyItems: SearchResult[] = [];
+
 export function SearchPanel({
   locale,
   brandLabel,
   brandMarkURL,
   historyKey,
   messages: t,
-  includeAPI = true,
-  includeManual = true,
+  categories,
+  initialQuery = '',
+  onQueryChange,
+  initialCategory = 'all',
+  onCategoryChange,
   loadItems,
   close,
 }: SearchPanelProps) {
-  const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
-  const [items, setItems] = useState<SearchResult[]>([]);
-  const [history, setHistory] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [storageError, setStorageError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState(initialQuery);
+  const [debounced, setDebounced] = useState(initialQuery.trim());
+  const [searchState, retry] = useSearchItems(loadItems, locale);
+  const items = searchState.status === 'ready' ? searchState.items : emptyItems;
+  const loading = searchState.status === 'pending';
+  const history = useSearchHistory(historyKey);
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const input = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    setQuery('');
-    setDebounced('');
-    try {
-      const stored: unknown = JSON.parse(
-        localStorage.getItem(historyKey) ?? '[]',
-      );
-
-      if (
-        !Array.isArray(stored) ||
-        !stored.every((item: unknown) => typeof item === 'string')
-      ) {
-        throw new Error('Invalid search history');
-      }
-      setHistory(
-        stored.filter((item: string) => item.length >= 2).slice(0, 12),
-      );
-      setStorageError(false);
-    } catch {
-      setHistory([]);
-      setStorageError(true);
-    }
-  }, [historyKey]);
-  useEffect(() => {
-    let cancelled = false;
-
-    setError('');
-    setLoading(true);
-    void (async () => {
-      const results = await loadItems(locale);
-
-      if (!cancelled) {
-        setItems(
-          includeAPI && includeManual
-            ? results
-            : results.filter(item => item.category === 'api' ? includeAPI : includeManual),
-        );
-      }
-    })()
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          setError(reason instanceof Error ? reason.message : String(reason));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [locale, attempt, loadItems, includeAPI, includeManual]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
 
     if (element === null) {
       return;
     }
     element.showModal();
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
 
     return () => element.close();
   }, []);
@@ -146,21 +103,24 @@ export function SearchPanel({
 
     return () => window.clearTimeout(timer);
   }, [query]);
-  const saveHistory = (values: string[]) => {
-    setHistory(values);
-    try {
-      localStorage.setItem(historyKey, JSON.stringify(values));
-    } catch {
-      setStorageError(true);
-    }
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    onQueryChange?.(value);
   };
-  const results = searchResults(items, debounced, locale);
-  const categories = (['manual', 'api'] as const).filter(category =>
-    category === 'manual' ? includeManual : includeAPI,
-  );
-  const placeholder = includeManual
-    ? (includeAPI ? t.searchPlaceholder : t.manualSearchPlaceholder)
-    : (t.apiSearchPlaceholder ?? t.search);
+  const updateCategory = (category: string) => {
+    setSelectedCategory(category);
+    onCategoryChange?.(category);
+    list.current?.scrollTo?.({ top: 0 });
+  };
+  const matches = useMemo(() => groupSearchItems(
+    searchResults(items, debounced, locale, Infinity), categories,
+  ), [items, categories, debounced, locale]);
+  const activeCategory = categories.some(category => category.key === selectedCategory) ? selectedCategory : 'all';
+  const visibleCategories = activeCategory === 'all' ? categories : categories.filter(category => category.key === activeCategory);
+  const resultCount = visibleCategories.reduce((count, category) => count + (matches.get(category.key)?.length ?? 0), 0);
+  const totalCount = [...matches.values()].reduce((count, items) => count + items.length, 0);
+  const placeholder = categories.length === 1 && categories[0]?.key === 'manual' ? t.manualSearchPlaceholder
+    : categories.length === 1 && categories[0]?.key === 'api' ? (t.apiSearchPlaceholder ?? t.search) : t.searchPlaceholder;
 
   return (
     <dialog
@@ -205,154 +165,152 @@ export function SearchPanel({
           value={query}
           placeholder={placeholder}
           aria-label={placeholder}
-          onChange={event => setQuery(event.target.value)}
+          onChange={event => updateQuery(event.target.value)}
         />
       </label>
-      {storageError && (
+      {history.storageError && (
         <p className="search-panel-warning" role="status">
           {t.storageError}
         </p>
       )}
-      <div
-        className="search-results"
-        ref={list}
-        aria-busy={loading}
-      >
-        {loading ? (
-          <div className="search-state" role="status">
-            <Icon name="search" />
-            <p>{t.loading}</p>
-          </div>
-        ) : error !== '' ? (
-          <div className="search-state search-state-error" role="alert">
-            <Icon name="source" />
-            <strong>{t.loadError}</strong>
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() => setAttempt(value => value + 1)}
-            >
-              {t.retry}
-              <Icon name="arrow" />
+      <div className="search-panel-body">
+        <nav className="search-categories" aria-label={t.searchCategories ?? t.search}>
+          <h3>{t.searchCategories ?? t.search}</h3>
+          {categories.length > 1 && (
+            <button type="button" aria-pressed={activeCategory === 'all'} onClick={() => updateCategory('all')}>
+              <span>{t.all ?? 'All'}</span>
+              {searchState.status === 'ready' && debounced.length >= 2 && <span>{totalCount}</span>}
             </button>
-          </div>
-        ) : debounced.length < 2 ? (
-          <>
-            <header className="search-history-header">
-              <span>{t.history}</span>
-              {history.length > 0 && (
-                <button type="button" onClick={() => saveHistory([])}>
-                  {t.clear}
-                </button>
-              )}
-            </header>
-            {history.length === 0 ? (
-              <div className="search-state">
-                <Icon name="search" />
-                <p>{t.searchHistoryEmpty}</p>
-              </div>
-            ) : (
-              history.map(term => (
-                <div key={term} className="search-history-row">
-                  <button type="button" onClick={() => setQuery(term)}>
-                    <Icon name="search" />
-                    <span>{term}</span>
-                    <Icon name="arrow" />
+          )}
+          {categories.map(category => (
+            <button
+              key={category.key}
+              type="button"
+              aria-pressed={activeCategory === category.key || categories.length === 1}
+              onClick={() => updateCategory(category.key)}
+            >
+              <span>{category.label}</span>
+              {searchState.status === 'ready' && debounced.length >= 2 && <span>{(matches.get(category.key)?.length ?? 0)}</span>}
+            </button>
+          ))}
+        </nav>
+        <div
+          className="search-results"
+          ref={list}
+          aria-busy={debounced.length >= 2 && loading}
+        >
+          {debounced.length < 2 ? (
+            <>
+              <header className="search-history-header">
+                <span>{t.history}</span>
+                {history.terms.length > 0 && (
+                  <button type="button" onClick={history.clear}>
+                    {t.clear}
                   </button>
-                  <button
-                    type="button"
-                    className="docs-icon-action"
-                    aria-label={`${t.delete} ${term}`}
-                    title={`${t.delete} ${term}`}
-                    onClick={() =>
-                      saveHistory(history.filter(value => value !== term))
-                    }
-                  >
-                    <Icon name="close" />
-                  </button>
+                )}
+              </header>
+              {history.terms.length === 0 ? (
+                <div className="search-state">
+                  <Icon name="search" />
+                  <p>{t.searchHistoryEmpty}</p>
                 </div>
-              ))
-            )}
-          </>
-        ) : results.length === 0 ? (
-          <div className="search-state" role="status">
-            <Icon name="search" />
-            <p>{t.noResults}</p>
-          </div>
-        ) : (
-          categories.map(category => {
-            const matches = results.filter(item => item.category === category);
-
-            return matches.length === 0 ? null : (
-              <section key={category} className="search-result-group">
-                <h3>
-                  <span>{category === 'api' ? t.api : t.manual}</span>
-                  <span>{matches.length}</span>
-                </h3>
-                {matches.map(item => (
-                  <DocsLink
-                    to={item.url}
-                    key={item.url}
-                    className="search-result"
-                    onClick={event => {
-                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; }
-                      saveHistory(
-                        [
-                          debounced,
-                          ...history.filter(term => term !== debounced),
-                        ].slice(0, 12),
-                      );
-                      close();
-                    }}
-                  >
-                    <span
-                      className={`search-result-icon search-result-icon-${category}`}
+              ) : (
+                history.terms.map(term => (
+                  <div key={term} className="search-history-row">
+                    <button type="button" onClick={() => updateQuery(term)}>
+                      <Icon name="search" />
+                      <span>{term}</span>
+                      <Icon name="arrow" />
+                    </button>
+                    <button
+                      type="button"
+                      className="docs-icon-action"
+                      aria-label={`${t.delete} ${term}`}
+                      title={`${t.delete} ${term}`}
+                      onClick={() => history.remove(term)}
                     >
-                      <Icon name={category === 'api' ? 'source' : 'book'} />
-                    </span>
-                    <span className="search-result-content">
-                      <strong>
-                        <Highlight text={item.name} query={debounced} />
-                      </strong>
-                      {(item.pkg !== undefined ||
-                        item.version !== undefined) && (
-                        <small className="search-result-meta">
-                          {[item.pkg, item.version]
-                            .filter(value => value !== undefined)
-                            .join(' / ')}
-                        </small>
-                      )}
-                      <span className="search-result-summary">
-                        <Highlight text={item.summary} query={debounced} />
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </>
+          ) : loading ? (
+            <div className="search-state" role="status">
+              <Icon name="search" />
+              <p>{t.loading}</p>
+            </div>
+          ) : searchState.status === 'error' ? (
+            <div className="search-state search-state-error" role="alert">
+              <Icon name="source" />
+              <strong>{t.loadError}</strong>
+              <p>{searchState.error}</p>
+              <button
+                type="button"
+                onClick={retry}
+              >
+                {t.retry}
+                <Icon name="arrow" />
+              </button>
+            </div>
+          ) : resultCount === 0 ? (
+            <div className="search-state" role="status">
+              <Icon name="search" />
+              <p>{t.noResults}</p>
+            </div>
+          ) : (
+            visibleCategories.map(category => {
+              const categoryMatches = matches.get(category.key) ?? [];
+
+              return categoryMatches.length === 0 ? null : (
+                <section key={category.key} className="search-result-group">
+                  <h3>
+                    <span>{category.label}</span>
+                    <span>{categoryMatches.length}</span>
+                  </h3>
+                  {categoryMatches.slice(0, 40).map(item => (
+                    <DocsLink
+                      to={item.url}
+                      key={item.url}
+                      className="search-result"
+                      {...(/^(?:https?:)?\/\//iu.test(item.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      onClick={event => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; }
+                        history.remember(debounced);
+                        close();
+                      }}
+                    >
+                      <span
+                        className={`search-result-icon search-result-icon-${category.key}`}
+                      >
+                        <Icon name={category.icon ?? 'book'} />
                       </span>
-                      {item.sourceLocale !== locale && (
-                        <small className="search-result-meta">
-                          {t.original}: {item.sourceLocale}
-                        </small>
-                      )}
-                    </span>
-                    <Icon name="arrow" className="search-result-arrow" />
-                  </DocsLink>
-                ))}
-              </section>
-            );
-          })
-        )}
+                      <span className="search-result-content">
+                        <strong>
+                          <Highlight text={item.name} query={debounced} />
+                        </strong>
+                        {(item.pkg !== undefined ||
+                          item.version !== undefined) && (
+                          <small className="search-result-meta">
+                            {[item.pkg, item.version]
+                              .filter(value => value !== undefined)
+                              .join(' / ')}
+                          </small>
+                        )}
+                        <span className="search-result-summary">
+                          <Highlight text={item.summary} query={debounced} />
+                        </span>
+
+                      </span>
+                      <Icon name="arrow" className="search-result-arrow" />
+                    </DocsLink>
+                  ))}
+                </section>
+              );
+            })
+          )}
+        </div>
       </div>
-      <footer className="search-panel-footer">
-        {includeAPI && (
-          <span>
-            <Icon name="source" />
-            {t.api}
-          </span>
-        )}
-        {includeManual && (
-          <span>
-            <Icon name="book" />
-            {t.manual}
-          </span>
-        )}
-      </footer>
     </dialog>
   );
 }

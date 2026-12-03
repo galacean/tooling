@@ -1,11 +1,13 @@
 import { Outlet, matchPath, useLocation } from 'react-router-dom';
+import { useCallback } from 'react';
 import type { DocsSitePage, ResolvedDocsSiteOptions } from '../../config/types';
 import { createAPISymbolRouteLookup, loadJSON, parseAPIManifest } from '../../data';
 import { isSupportedLocale, withBase } from '../../i18n';
-import { parseSearch, resolveSearchItems } from '../../search';
+import { parseSearch, resolveSearchItems, searchPageHref } from '../../search';
 import { siteTargetHref } from '../../routing/paths';
 import type { DocsTarget } from '../../routing/targets';
 import { SiteShell } from './site-shell';
+import { builtInSearchCategories } from '../search/search-panel-model';
 
 export function ConfiguredSiteShell<TLocale extends string>({
   locale,
@@ -33,7 +35,7 @@ export function ConfiguredSiteShell<TLocale extends string>({
         ? 'manual'
         : sitePage === undefined
           ? 'not-found'
-          : 'other';
+          : sitePage.layout === 'document' ? 'document' : 'other';
   const absoluteURL = (pathname: string) =>
     new URL(withBase(`${pathname.replace(/\/+$/u, '')}/`, baseURL), config.siteOrigin).href;
   const getLocaleHref = (language: string, search: string, hash: string) => {
@@ -47,7 +49,7 @@ export function ConfiguredSiteShell<TLocale extends string>({
     value,
     label: config.localeLabels[value],
   }));
-  const loadSearchItems = async (searchLocale: string) => {
+  const loadSearchItems = useCallback(async (searchLocale: string) => {
     if (!isSupportedLocale(searchLocale, locales)) {
       throw new Error(`Unknown search locale: ${searchLocale}`);
     }
@@ -60,8 +62,14 @@ export function ConfiguredSiteShell<TLocale extends string>({
     const symbolRouteSegment = createAPISymbolRouteLookup();
     const href = (target: DocsTarget) => siteTargetHref(routes, target, packages, symbolRouteSegment);
 
-    return resolveSearchItems(records, { manual: href, api: href });
-  };
+    return resolveSearchItems(records, { manual: href, api: href, page: target => searchPageHref(routes, target) });
+  }, [config, locales, routes]);
+  const searchCategories = [
+    ...builtInSearchCategories(messages, config.manual !== false, config.api !== undefined),
+    ...(config.search?.categories ?? []).map(({ key, title, icon }) => ({ key, label: title[locale], ...(icon === undefined ? {} : { icon }) })),
+  ];
+  const searchCategory = pageKind === 'manual' || pageKind === 'api' ? pageKind
+    : config.search?.categories?.find(category => category.page !== undefined && category.page === sitePage?.slug)?.key ?? 'all';
   const navigationPages: ('home' | 'manual' | 'api')[] = ['home'];
 
   if (config.manual !== false) {
@@ -86,6 +94,8 @@ export function ConfiguredSiteShell<TLocale extends string>({
               label: page.title[locale],
               to: routes.path(locale, [page.slug]),
               ...(page.icon === undefined ? {} : { icon: page.icon }),
+              ...(page.trailingIcon === undefined ? {} : { trailingIcon: page.trailingIcon }),
+              ...(page.external === undefined ? {} : { external: page.external }),
             },
           ],
     ),
@@ -102,10 +112,12 @@ export function ConfiguredSiteShell<TLocale extends string>({
         mark: config.brandMarkURLs,
         docsMark: config.docsBrandMarkURLs,
       }}
+      {...(config.appearance === undefined ? {} : { appearance: config.appearance })}
       storageKeys={config.storageKeys}
       menu={navigation}
       {...(config.githubHref === undefined ? {} : { githubHref: config.githubHref })}
       pageKind={pageKind}
+      {...(sitePage?.footer === undefined ? {} : { footer: sitePage.footer })}
       pageTitle={
         pageKind === 'api'
           ? (pathSegments.at(-1) ?? 'API')
@@ -126,7 +138,9 @@ export function ConfiguredSiteShell<TLocale extends string>({
           ? {}
           : { description: sitePage.seo.description[locale] }),
       }}
-      {...(config.manual !== false || config.api ? { search: loadSearchItems } : {})}
+      {...(searchCategories.length > 0 ? { search: loadSearchItems } : {})}
+      searchCategories={searchCategories}
+      searchCategory={searchCategory}
     >
       <Outlet />
     </SiteShell>

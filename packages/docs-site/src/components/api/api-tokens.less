@@ -45,22 +45,27 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.api-signature-panel .api-description-row:first-child .api-signature {
+.api-detail-panel .api-description-row--signature .api-signature {
   font-size: 12px;
   line-height: 1.85;
 }
-.api-signature-panel .api-description-row:first-child .api-token-primitive,
-.api-signature-panel .api-description-row:first-child .api-token-symbol {
+.api-detail-panel .api-description-row--signature .api-token-primitive,
+.api-detail-panel .api-description-row--signature .api-token-symbol {
   color: var(--site-code-foreground);
 }
-.api-signature-panel .api-description-row:first-child .api-token-literal,
-.api-signature-panel .api-description-row:first-child .api-token-keyword {
+.api-detail-panel .api-description-row--signature .api-token-literal,
+.api-detail-panel .api-description-row--signature .api-token-keyword {
   color: var(--site-code-keyword);
 }
-.api-signature-panel .api-description-row:first-child .api-token-type,
-.api-signature-panel .api-description-row:first-child .api-type-reference {
+.api-detail-panel .api-description-row--signature .api-token-type,
+.api-detail-panel .api-description-row--signature .api-type-reference {
   color: var(--site-code-type);
 }
-.api-signature-panel .api-description-row:first-child .api-token-name {
+.api-detail-panel .api-description-row--signature .api-token-name {
   color: var(--site-code-accent);
+}
+
+.api-token-comment {
+  color: var(--site-muted);
+  font-weight: 400;
 }

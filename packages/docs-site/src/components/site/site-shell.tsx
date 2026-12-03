@@ -4,6 +4,7 @@ import { PageContext } from '../../providers/page';
 import { getCommonMessages } from '../../i18n/messages';
 import type { CommonSiteMessages } from '../../i18n/messages';
 import { DocumentError } from '../shared/document-error';
+import type { DocsSiteAppearance } from '../../config/types';
 import { resolveDocsSiteStorageKeys } from '../../config/resolve';
 import { Component, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -24,8 +25,9 @@ import type { DocsPageSwitcherItem } from './docs-page-switcher';
 import { DocsSearchTrigger } from './docs-search-trigger';
 import { LazySearchPanel as SearchPanel } from '../search/lazy-search-panel';
 import type { DocsSiteStorageKeys } from '../../preferences';
-import type { SearchResult } from '../../search';
+import type { SearchCategory, SearchResult } from '../../search';
 import type { SearchPanelMessages } from '../search';
+import { builtInSearchCategories } from '../search/search-panel-model';
 
 export interface SiteShellMessages extends SearchPanelMessages {
   home: string;
@@ -45,6 +47,8 @@ export interface SiteShellNavigationItem {
   to: string;
   end?: boolean;
   icon?: IconName;
+  trailingIcon?: IconName;
+  external?: string;
 }
 
 export interface SiteShellProps {
@@ -59,15 +63,19 @@ export interface SiteShellProps {
     mark: string | { light: string; dark: string };
     docsMark?: { light: string; dark: string };
   };
+  appearance?: DocsSiteAppearance;
   storageKeys?: Partial<DocsSiteStorageKeys>;
   githubHref?: string;
-  pageKind: 'api' | 'manual' | 'other' | 'not-found';
+  pageKind: 'api' | 'manual' | 'document' | 'other' | 'not-found';
+  footer?: boolean;
   pageTitle?: string;
   languages?: {
     options: { value: string; label: string }[];
     href: (locale: string, search: string, hash: string) => string;
   };
   search?: (locale: string) => Promise<SearchResult[]>;
+  searchCategories?: readonly SearchCategory[];
+  searchCategory?: string;
   metadata?: {
     canonical: string;
     alternate: (locale: string) => string;
@@ -117,7 +125,7 @@ export function SiteShell(props: SiteShellProps) {
 
   return (
     <DocsI18nProvider options={i18n}>
-      <ThemeProvider layout="site" themeStorageKey={keys.theme} locale={props.locale}>
+      <ThemeProvider layout="site" themeStorageKey={keys.theme} locale={props.locale} {...(props.appearance?.style === undefined ? {} : { style: props.appearance.style })}>
         <DocsNavigationProvider navigation={props.navigation}>
           <SiteShellContent {...props} i18n={i18n} storageKeys={keys} />
         </DocsNavigationProvider>
@@ -131,14 +139,18 @@ function SiteShellContent({
   locale,
   i18n,
   brand,
+  appearance,
   menu: navigation,
   languages,
   storageKeys,
   githubHref,
   pageKind,
+  footer = true,
   pageTitle,
   metadata,
   search: loadSearchItems,
+  searchCategories,
+  searchCategory,
   messages,
   errorFallback: fallback,
   searchErrorFallback: searchFallback,
@@ -178,6 +190,8 @@ function SiteShellContent({
         ? []
         : undefined;
   const [search, setSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [initialSearchCategory, setInitialSearchCategory] = useState('all');
   const [drawer, setDrawer] = useState(false);
   const [documentTitle, setTitle] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -187,14 +201,20 @@ function SiteShellContent({
   const docsBrandMarkURL = (docsBrandMarkURLs ?? brandMarkURLs)[resolved];
   const apiPage = pageKind === 'api';
   const manualPage = pageKind === 'manual';
-  const documentPage = manualPage || apiPage;
+  const documentPage = manualPage || apiPage || pageKind === 'document';
   const activeDocumentTitle = documentPage
-    ? documentTitle || (pageTitle ?? '') || t[pageKind]
+    ? documentTitle || (pageTitle ?? '') || (manualPage ? t.manual : apiPage ? t.api : '')
     : (pageTitle ?? '');
   const themeIcon = mode === 'dark' ? 'moon' : mode === 'light' ? 'sun' : 'system';
   const apiLink = navigation.find(item => item.key === 'api');
   const manualLink = navigation.find(item => item.key === 'manual');
-  const searchEnabled = loadSearchItems !== undefined;
+  const categories = searchCategories ?? builtInSearchCategories(t, manualLink !== undefined, apiLink !== undefined);
+  const searchEnabled = loadSearchItems !== undefined && categories.length > 0;
+  const contextCategory = searchCategory ?? (manualPage ? 'manual' : apiPage ? 'api' : 'all');
+  const openSearchPanel = useCallback(() => {
+    setInitialSearchCategory(contextCategory);
+    setSearch(true);
+  }, [contextCategory]);
 
   useEffect(() => {
     if (!metadata) {
@@ -278,26 +298,40 @@ function SiteShellContent({
 
       if ((event.metaKey || event.ctrlKey) && key === 'k') {
         event.preventDefault();
-        setSearch(true);
+        openSearchPanel();
       }
     };
 
     window.addEventListener('keydown', openSearch);
 
     return () => window.removeEventListener('keydown', openSearch);
-  }, [searchEnabled]);
+  }, [searchEnabled, openSearchPanel]);
   const links = navigation.map(item => (
-    <DocsLink key={item.key} to={item.to} end={item.end ?? false}>
+    <DocsLink
+      key={item.key}
+      to={item.external ?? item.to}
+      {...(item.external === undefined
+        ? { end: item.end ?? false }
+        : { target: '_blank', rel: 'noopener noreferrer' })}
+    >
       {item.label}
+      {item.trailingIcon !== undefined && <Icon name={item.trailingIcon} className="site-nav-trailing-icon" />}
     </DocsLink>
   ));
   const brandHref = navigation.find(item => item.key === 'home')?.to ?? '/';
-  const sectionHref = (manualPage ? manualLink : apiLink)?.to ?? brandHref;
+  const sectionLink = pageKind === 'document'
+    ? navigation.find(item =>
+      item.external === undefined && item.to.replace(/\/$/u, '') === location.pathname.replace(/\/$/u, ''),
+    ) ?? navigation.find(item => item.key === 'home')
+    : manualPage ? manualLink : apiLink;
+  const sectionHref = sectionLink?.to ?? brandHref;
   const pageSwitchItems: DocsPageSwitcherItem[] = navigation.map(item => ({
     key: item.key,
     label: item.label,
     href: item.to,
     icon: item.icon ?? (item.key === 'home' ? 'home' : item.key === 'api' ? 'source' : 'book'),
+    ...(item.trailingIcon === undefined ? {} : { trailingIcon: item.trailingIcon }),
+    ...(item.external === undefined ? {} : { external: item.external }),
   }));
   const searchButton = (
     <DocsSearchTrigger
@@ -305,7 +339,7 @@ function SiteShellContent({
       className={documentPage ? 'docs-mobile-search' : ''}
       ariaLabel={t.search}
       label={t.search}
-      onOpen={() => setSearch(true)}
+      onOpen={openSearchPanel}
     />
   );
   const searchHistoryKey = `${storageKeys.searchHistory}:${locale}`;
@@ -356,7 +390,7 @@ function SiteShellContent({
     <div
       lang={locale}
       dir={getLocaleDefinition(locale, i18n?.localeDefinitions).direction}
-      className={`site-shell${apiPage ? ' api-shell' : ''}${manualPage ? ' manual-shell' : ''}${documentPage && sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
+      className={`site-shell${apiPage ? ' api-shell' : ''}${manualPage ? ' manual-shell' : ''}${documentPage ? ' document-shell' : ''}${documentPage && sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
     >
       {documentPage ? (
         <header className="docs-header-shell">
@@ -372,10 +406,9 @@ function SiteShellContent({
       ) : (
         pageKind === 'other' && (
           <header className="site-header">
-            <DocsLink className="site-brand" to={brandHref}>
+            <DocsLink className={`site-brand${appearance?.brandMode === 'mark' ? ' is-mark-only' : ''}`} to={brandHref} aria-label={brandLabel}>
               <img className="site-brand-mark" src={brandMarkURL} alt="" aria-hidden="true" />
-              {brandLabel}
-              <span className="site-brand-dot">.</span>
+              {appearance?.brandMode !== 'mark' && <>{brandLabel}<span className="site-brand-dot">.</span></>}
             </DocsLink>
             <nav className="site-nav">{links}</nav>
             <div className="site-tools">
@@ -402,7 +435,7 @@ function SiteShellContent({
                 ariaLabel={t.switchPage}
                 currentHref={sectionHref}
                 items={pageSwitchItems}
-                label={manualPage ? t.manual : t.api}
+                label={sectionLink?.label ?? (manualPage ? t.manual : apiPage ? t.api : pageTitle ?? '')}
               />
             </div>
           </div>
@@ -412,7 +445,7 @@ function SiteShellContent({
                 variant="sidebar"
                 ariaLabel={t.searchShort}
                 label={t.searchShort}
-                onOpen={() => setSearch(true)}
+                onOpen={openSearchPanel}
               />
             </div>
           )}
@@ -440,7 +473,7 @@ function SiteShellContent({
           </PageContext>
         </Suspense>
       </ShellErrorBoundary>
-      {pageKind === 'other' && (
+      {pageKind === 'other' && footer && (
         <footer className="site-footer">
           <DocsLink className="site-brand" to={brandHref}>
             {brandLabel}.
@@ -488,8 +521,10 @@ function SiteShellContent({
               brandMarkURL={docsBrandMarkURL}
               historyKey={searchHistoryKey}
               messages={t}
-              includeAPI={apiLink !== undefined}
-              includeManual={manualLink !== undefined}
+              categories={categories}
+              initialQuery={searchQuery}
+              onQueryChange={setSearchQuery}
+              initialCategory={initialSearchCategory}
               loadItems={loadSearchItems}
               close={() => setSearch(false)}
             />

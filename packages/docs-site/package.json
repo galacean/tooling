@@ -1,6 +1,6 @@
 {
   "name": "@galacean/docs-site",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shared multilingual documentation site runtime and data contracts",
   "type": "module",
   "files": [

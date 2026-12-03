@@ -165,7 +165,7 @@ describe('shared API navigation', () => {
     ).toBeUndefined();
   });
 
-  it('groups symbols in first-appearance order and uses consumer links and kind labels', () => {
+  it('groups symbols in semantic order and uses consumer links and kind labels', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter>
         <APISymbolMenu
@@ -185,8 +185,8 @@ describe('shared API navigation', () => {
     );
 
     expect(markup.match(/class="api-menu-group"/gu)).toHaveLength(2);
-    expect(markup.indexOf('>stop</span>')).toBeLessThan(
-      markup.indexOf('>Options</span>'),
+    expect(markup.indexOf('>Options</span>')).toBeLessThan(
+      markup.indexOf('>stop</span>'),
     );
     expect(markup).toContain('href="/fr/reference/stop/"');
     expect(markup).toContain(

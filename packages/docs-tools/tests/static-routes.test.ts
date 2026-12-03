@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -333,15 +333,37 @@ void test('rejects invalid bases and unmaterialized search routes', async t => {
   );
 });
 
-void test('runs routes build from the mjs CLI with deployment environment', async t => {
+void test('validates custom page search targets with queries and accepts external video targets', async t => {
+  const values = await fixture(t);
+  const config = { ...values.config, pages: [{ slug: null }, { slug: 'examples', title: { en: 'Examples', 'zh-CN': '示例' } }] };
+
+  for (const locale of config.locales) {
+    await writeFile(path.join(config.apiDirectory, '../search', `${locale}.json`), JSON.stringify([
+      { target: { kind: 'page', locale, slug: 'examples', query: { sample: 'react-点击' } } },
+      { target: { kind: 'external', locale, url: 'https://video.example/watch' } },
+    ]));
+  }
+  await buildStaticRoutes(config, { base: '/docs/' });
+  assert.ok((await readFile(path.join(values.distDirectory, 'en/examples/index.html'), 'utf8')).includes('Fixture Docs'));
+  await writeFile(path.join(config.apiDirectory, '../search/en.json'), JSON.stringify([
+    { target: { kind: 'page', locale: 'en', slug: 'missing' } },
+  ]));
+  await assert.rejects(buildStaticRoutes(config), /Search route has no static entry/u);
+});
+
+void test('runs routes build from the mjs CLI with configured distDirectory and deployment environment', async t => {
   const values = await fixture(t);
   const cliPath = path.resolve(import.meta.dirname, '../bin/galacean-docs.mjs');
   const configPath = path.join(values.repositoryRoot, 'site/site.config.ts');
 
+  const dist = path.join(values.repositoryRoot, 'dist');
+
+  await rename(values.distDirectory, dist);
   await writeFile(
     configPath,
     `export default ${JSON.stringify({
       siteName: 'Fixture Docs',
+      distDirectory: 'dist',
       sourceLocale: 'en',
       locales: ['en', 'zh-CN'],
       api: { dataDirectory: 'site/public/data/api' },
@@ -369,7 +391,7 @@ void test('runs routes build from the mjs CLI with deployment environment', asyn
 
   assert.match(result.stdout, /Static routes: 10; .*base \/docs\//u);
   const html = await readFile(
-    path.join(values.distDirectory, 'en/custom-page/index.html'),
+    path.join(dist, 'en/custom-page/index.html'),
     'utf8',
   );
 

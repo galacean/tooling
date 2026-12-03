@@ -4,6 +4,7 @@ import type { DocsSiteStorageKeyOverrides, DocsSiteStorageKeys } from '../prefer
 import type { DocsSiteOptions, ResolvedDocsSiteOptions } from './types';
 import { createDocsRoutes } from '../routing/paths';
 import { withTrailingSlash } from './urls';
+import { parseSearchCategories } from '../search/categories';
 
 export function resolveDocsSiteStorageKeys(
   overrides: DocsSiteStorageKeyOverrides = {},
@@ -17,6 +18,10 @@ export function resolveDocsSiteOptions<TLocale extends string>(
 ): ResolvedDocsSiteOptions<TLocale> {
   const baseURL = normalizeBase(options.baseURL);
   const dataBaseURL = withTrailingSlash(options.dataBaseURL ?? baseURL);
+
+  if (options.search?.categories !== undefined) {
+    parseSearchCategories(options.search.categories, options.locales);
+  }
 
   for (const locale of options.locales) {
     if (normalizeLocale(locale) !== locale) {

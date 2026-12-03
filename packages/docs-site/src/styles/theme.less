@@ -1,5 +1,10 @@
 & {
   color-scheme: light;
+  --site-accent: #3f7056;
+  --site-link: var(--site-accent);
+  --site-link-hover: #2e5540;
+  --site-green: var(--site-accent);
+  --site-error: #a73732;
   --site-background: #fcfcfa;
   --site-surface: #fcfcfa;
   --site-ink: #202320;
@@ -19,6 +24,15 @@
   --site-code-type: #286454;
   --site-code-keyword: #80633f;
   --site-code-generic: #3f7056;
+  --site-code-syntax-keyword: #d73a49;
+  --site-code-syntax-title: #6f42c1;
+  --site-code-syntax-constant: #005cc5;
+  --site-code-syntax-literal: var(--site-code-syntax-constant);
+  --site-code-syntax-string: #032f62;
+  --site-code-syntax-builtin: #e36209;
+  --site-code-syntax-comment: #6a737d;
+  --site-code-syntax-tag: #22863a;
+  --site-code-syntax-selector: var(--site-code-syntax-tag);
   --site-doc-font-family:
     'Chinese Quote', -apple-system, system-ui, 'Segoe UI', Roboto,
     'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue',
@@ -43,6 +57,9 @@
 }
 &[data-theme='dark'] {
   color-scheme: dark;
+  --site-accent: #98b7a8;
+  --site-link-hover: #b7d2c4;
+  --site-error: #ffb4ab;
   --site-background: #141414;
   --site-surface: #1f1f1f;
   --site-ink: #deded8;
@@ -57,6 +74,15 @@
   --site-code-type: #9bbdc4;
   --site-code-keyword: #b3b3b3;
   --site-code-generic: #98b7a8;
+  --site-code-syntax-keyword: var(--site-code-type);
+  --site-code-syntax-title: var(--site-code-accent);
+  --site-code-syntax-constant: #79c0ff;
+  --site-code-syntax-builtin: #ffa657;
+  --site-code-syntax-tag: #7ee787;
+  --site-code-syntax-literal: var(--site-code-type);
+  --site-code-syntax-string: var(--site-code-foreground);
+  --site-code-syntax-comment: var(--site-code-muted);
+  --site-code-syntax-selector: var(--site-code-type);
   --docs-scrollbar-track: var(--site-surface, #1f1f1f);
   --docs-scrollbar-thumb: #333;
   --docs-scrollbar-thumb-hover: #424242;

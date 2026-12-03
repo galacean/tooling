@@ -1,13 +1,13 @@
-import { isDocsTarget, isRecord } from '@galacean/docs-site';
-import type { DocsTarget } from '@galacean/docs-site';
+import { isSearchTarget, isRecord } from '@galacean/docs-site';
+import type { SearchTarget } from '@galacean/docs-site';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { isWithin } from '../path-validation';
 
-function isSearchLinkArray(value: unknown): value is { target: DocsTarget }[] {
+function isSearchLinkArray(value: unknown): value is { target: SearchTarget }[] {
   return (
     Array.isArray(value) &&
-    value.every(item => isRecord(item) && isDocsTarget(item['target']))
+    value.every(item => isRecord(item) && isSearchTarget(item['target']))
   );
 }
 
@@ -15,12 +15,14 @@ export function validateSearchRoutes(
   index: unknown,
   locale: string,
   routes: ReadonlyMap<string, unknown>,
-  href: (target: DocsTarget) => string,
+  href: (target: SearchTarget) => string,
 ): void {
   if (!isSearchLinkArray(index)) {
     throw new Error(`Invalid search index: ${locale}`);
   }
   for (const { target } of index) {
+    if (target.locale !== locale) { throw new Error(`Search target locale differs from index: ${locale}`); }
+    if (target.kind === 'external') { continue; }
     const { pathname } = new URL(href(target), 'https://local.invalid');
 
     if (!routes.has(pathname)) {

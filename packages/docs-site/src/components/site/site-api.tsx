@@ -17,7 +17,6 @@ export interface SiteAPIProps {
   locales: readonly string[];
   locale: string;
   messages: DocsSiteMessages;
-  localeLabels: Readonly<Record<string, string>>;
   api: DocsSiteAPIOptions;
 }
 
@@ -28,7 +27,6 @@ export function SiteAPI({
   locales,
   locale,
   messages,
-  localeLabels,
   api,
 }: SiteAPIProps) {
   const { pkg: packageKey, version = 'current', symbol: symbolSegment } = useParams();
@@ -102,7 +100,6 @@ export function SiteAPI({
     <API
       source={source}
       selection={{ packageKey, version, entryKey, symbol }}
-      localeLabels={localeLabels}
       href={href}
       onPackageChange={key => {
         void navigate(routes.package(locale, key));

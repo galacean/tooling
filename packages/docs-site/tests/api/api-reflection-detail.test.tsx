@@ -14,6 +14,8 @@ const messages: APIReflectionDetailMessages = {
   implements: 'Implements',
   generics: 'Generics',
   deprecated: 'Deprecated',
+  defaultValue: 'Default value',
+  example: 'Example',
 };
 
 const reflection = {
@@ -211,4 +213,41 @@ describe('APIReflectionDetail', () => {
     expect(markup).toContain('Source');
     expect(markup).toContain('href="/#value"');
   });
+});
+
+it('keeps member annotations, deprecation and generic parameter documentation', () => {
+  const value = {
+    id: 1, name: 'Widget', kind: 128, variant: 'declaration', flags: {}, children: [
+      { id: 2, name: 'value', kind: 1024, variant: 'declaration', flags: {},
+        type: { type: 'intrinsic', name: 'string' },
+        comment: { summary: [], blockTags: [{ tag: '@deprecated', content: [{ kind: 'text', text: 'Use nextValue.' }] }] } },
+      { id: 3, name: 'run', kind: 2048, variant: 'declaration', flags: {}, signatures: [
+        { id: 4, name: 'run', kind: 4096, variant: 'signature', flags: {}, type: { type: 'intrinsic', name: 'void' },
+          typeParameters: [{ id: 5, name: 'T', kind: 131072, variant: 'typeParam', flags: {},
+            type: { type: 'intrinsic', name: 'string' }, default: { type: 'intrinsic', name: 'string' },
+            comment: { summary: [{ kind: 'text', text: 'Input type.' }] } }] },
+      ] },
+    ],
+  };
+  const markup = renderToStaticMarkup(<MemoryRouter>
+    <APIReflectionDetail
+      reflection={value} showInherited={false} messages={messages}
+      getGroupLabel={kind => String(kind)} renderKind={() => null} renderSource={() => null}
+      renderType={type => <code>{JSON.stringify(type)}</code>}
+      renderTokens={tokens => <code>{tokens.map(token => token.text).join('')}</code>}
+      renderComment={(target, options) => {
+        const record = target as { comment?: { summary: { text: string }[]; blockTags?: { content: { text: string }[] }[] } };
+        const parts = options?.field?.startsWith('@deprecated') ? record.comment?.blockTags?.[0]?.content : record.comment?.summary;
+
+        return <p>{parts?.map(part => part.text).join('')}</p>;
+      }}
+      isExternalInherited={() => false}
+    />
+  </MemoryRouter>);
+
+  expect(markup).toContain('<dt><code>@deprecated</code></dt><dd>');
+  expect(markup).toContain('Use nextValue.');
+  expect(markup).toContain('api-tag--deprecated');
+  expect(markup).toContain('Input type.');
+  expect(markup).toContain('Generics');
 });

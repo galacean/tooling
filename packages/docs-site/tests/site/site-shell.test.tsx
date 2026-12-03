@@ -44,7 +44,6 @@ const messages: SiteShellMessages = {
   searchHistoryEmpty: 'No recent searches',
   noResults: 'No results',
   delete: 'Delete',
-  original: 'Original',
   api: 'API',
   manual: 'Manual',
   menu: 'Menu',
@@ -286,6 +285,51 @@ afterEach(() => {
 });
 
 describe('SiteShell preferences', () => {
+  it.each([
+    { path: '/en/api', category: 'API' },
+    { path: '/en/manual', category: 'Manual' },
+    { path: '/en', category: 'All' },
+  ])('selects the current section on every search opening from $path', async ({ path, category }) => {
+    renderSite({ initialEntry: path });
+    const trigger = document.querySelector<HTMLButtonElement>('.docs-sidebar-search-trigger') ?? screen.getByRole('button', { name: 'Search' });
+
+    fireEvent.click(trigger);
+    await screen.findByRole('searchbox');
+    const navigation = () => screen.getByRole('navigation', { name: 'Search categories' });
+
+    expect(within(navigation()).getByRole('button', { name: category }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(navigation()).getByRole('button', { name: category === 'API' ? 'Manual' : 'API' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await screen.findByRole('searchbox');
+    expect(within(navigation()).getByRole('button', { name: category }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('selects a custom page category and searches external results independently', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal('scrollTo', vi.fn());
+    render(
+      <SiteShell locale="en" brand={{ label: 'Example', mark: '/logo.svg' }} menu={[]} pageKind="document"
+        searchCategory="examples" searchCategories={[{ key: 'examples', label: 'Examples', icon: 'gamepad' }, { key: 'videos', label: 'Videos', icon: 'video' }]}
+        search={async () => [
+          { category: 'examples', name: 'Example scene', summary: '', keywords: '', sourceLocale: 'en', url: '/en/playground/?sample=scene' },
+          { category: 'videos', name: 'Example video', summary: '', keywords: '', sourceLocale: 'en', url: 'https://video.example/watch' },
+        ]}>
+        <p>Custom page</p>
+      </SiteShell>,
+    );
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'Example' } });
+    expect((await screen.findByRole('link', { name: /Example scene/ })).getAttribute('href')).toBe('/en/playground/?sample=scene');
+    expect(screen.queryByRole('link', { name: /Example video/ })).toBeNull();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: /Videos/ }));
+    const video = screen.getByRole('link', { name: /Example video/ });
+
+    expect(video.getAttribute('target')).toBe('_blank');
+    expect(video.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.queryByRole('link', { name: /Example scene/ })).toBeNull();
+  });
+
   it.each(['en', 'zh-CN'])('uses configured shell labels for %s', locale => {
     renderSite({
       initialEntry: `/${locale}/manual`,
@@ -384,8 +428,7 @@ describe('SiteShell preferences', () => {
         brandMarkURL="/brand.svg"
         historyKey="example:search:en"
         messages={messages}
-        includeAPI={includeAPI}
-        includeManual={!includeAPI}
+        categories={[{ key: includeAPI ? 'api' : 'manual', label: category }]}
         loadItems={async () =>
           [
             {
@@ -433,6 +476,7 @@ describe('SiteShell preferences', () => {
     render(
       <MemoryRouter>
         <SearchPanel locale="en" brandLabel="Example" brandMarkURL="/brand.svg" historyKey="test:search"
+          categories={[{ key: 'manual', label: 'Manual' }, { key: 'api', label: 'API' }]}
           messages={messages} loadItems={async () => searchItems} close={() => undefined} />
       </MemoryRouter>,
     );
@@ -651,7 +695,7 @@ describe('SiteShell preferences', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect((await screen.findByRole<HTMLInputElement>('searchbox')).value).toBe('scene');
-    expect(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: /API/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(screen.getByRole('navigation', { name: 'Search categories' })).getByRole('button', { name: /Manual/ }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByText('No results')).toBeDefined();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

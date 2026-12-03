@@ -7,3 +7,4 @@ export * from './icon';
 export * from './image-viewer';
 export * from './markdown';
 export * from './select-control';
+export * from './sidebar-navigation';

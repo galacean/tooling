@@ -887,7 +887,11 @@ async function writeManualData(
   await assertNoSymlinkPath(config.repositoryRoot, targetDirectory);
   await mkdir(temporaryDirectory, { recursive: true });
   try {
+    const collectionSections = new Map(config.manuals?.map(collection => [collection.key, collection.section]));
     const navigation = pages.map(page => ({ ...page.navigation,
+      ...(collectionSections.get(page.navigation.collectionKey) === undefined ? {} : {
+        section: collectionSections.get(page.navigation.collectionKey),
+      }),
       contentLocales: Object.fromEntries(config.locales.map(locale => [locale,
         page.translations[locale]?.content === undefined ? page.sourceLocale : locale])),
       translationStatus: Object.fromEntries(config.locales.map(locale => [locale,

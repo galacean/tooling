@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { DocsRoot } from './root';
 import { createPreferenceStorage } from '../preferences';
 
@@ -20,11 +20,13 @@ export function ThemeProvider({
   children,
   layout = 'embedded',
   locale,
+  style,
 }: {
   themeStorageKey: string;
   children: ReactNode;
   layout?: 'embedded' | 'site';
   locale?: string;
+  style?: CSSProperties;
 }) {
   const [preferences] = useState(() => createPreferenceStorage());
   const [preference, setPreference] = useState<{
@@ -75,7 +77,7 @@ export function ThemeProvider({
     <ThemeContext
       value={{ mode, resolved, change, persist, storageError }}
     >
-      <DocsRoot theme={resolved} layout={layout} {...(locale === undefined ? {} : { lang: locale })}>{children}</DocsRoot>
+      <DocsRoot style={style} theme={resolved} layout={layout} {...(locale === undefined ? {} : { lang: locale })}>{children}</DocsRoot>
     </ThemeContext>
   );
 }

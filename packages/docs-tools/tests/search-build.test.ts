@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { test } from 'vitest';
 import type { TestContext } from 'vitest';
 import { buildSearchIndexes } from '@galacean/docs-tools';
+import type { SearchRecord } from '@galacean/docs-site';
 
 const execFileAsync = promisify(execFile);
 const locales = ['en', 'zh-CN'];
@@ -26,6 +27,36 @@ const packages = [
     symbol: 'Beta',
   },
 ];
+
+void test('merges declared custom sources by destination locale and builds pinyin with truthful source locales', async t => {
+  const values = await fixture(t);
+  const source = path.join(values.repositoryRoot, 'custom-search.json');
+  const records: SearchRecord[] = ['en', 'zh-CN'].flatMap(locale => [
+    { category: 'examples', name: '点击示例', summary: '交互', keywords: 'Player', sourceLocale: 'zh-CN', target: { kind: 'page', locale, slug: 'custom-page', query: { sample: 'react-点击' } } },
+    { category: 'videos', name: '视频教程', summary: '', keywords: '', sourceLocale: 'zh-CN', target: { kind: 'external', locale, url: 'https://video.example/watch' } },
+  ]);
+  const config = { ...values.config, search: {
+    sources: [source], categories: [{ key: 'examples', title: { en: 'Examples', 'zh-CN': '示例' } }, { key: 'videos', title: { en: 'Videos', 'zh-CN': '视频' } }],
+  } };
+
+  await writeFile(source, JSON.stringify(records));
+  await buildSearchIndexes(config);
+  for (const locale of ['en', 'zh-CN']) {
+    const output = JSON.parse(await readFile(path.join(values.outputDirectory, `${locale}.json`), 'utf8')) as SearchRecord[];
+    const custom = output.filter(record => ['examples', 'videos'].includes(record.category));
+
+    assert.equal(custom.length, 2);
+    assert.ok(custom.every(record => record.target.locale === locale && record.sourceLocale === 'zh-CN'));
+    assert.match(custom[0]?.pinyin ?? '', /dianji/u);
+    assert.deepEqual(custom[0]?.target, records.find(record => record.target.locale === locale)?.target);
+  }
+  await writeFile(source, JSON.stringify([{ ...records[0], category: 'missing' }]));
+  await assert.rejects(buildSearchIndexes(config), /Undeclared search category/u);
+  await writeFile(source, JSON.stringify([{ ...records[0], target: { kind: 'page', locale: 'en', slug: 'missing' } }]));
+  await assert.rejects(buildSearchIndexes(config), /no declared site page/u);
+  await writeFile(source, JSON.stringify([{ ...records[0], target: { kind: 'external', locale: 'en', url: 'javascript:alert(1)' } }]));
+  await assert.rejects(buildSearchIndexes(config), /Invalid search index/u);
+});
 
 async function fixture(t: TestContext) {
   const repositoryRoot = await mkdtemp(

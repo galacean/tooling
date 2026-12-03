@@ -545,6 +545,7 @@ test('rewrites Yuque links in HTML pages only', async t => {
     });
   });
 
+  config.manuals![0]!.section = { 'zh-CN': '开发文档', en: 'Developer documentation' };
   await syncManuals(config, fetcher);
 
   assert.equal(
@@ -577,8 +578,16 @@ test('rewrites Yuque links in HTML pages only', async t => {
     locale: 'en', sourceHash: input.sourceHash, content, title: 'Design', group: 'Guides',
   }));
   await applyDocumentTranslations('manual', config, [{ taskPath: task.taskPath, translationPath }]);
+  config.manuals![0]!.section = { 'zh-CN': '开发指南', en: 'Developer guides' };
   await syncManuals(config, fetcher);
   assert.equal(await readFile(path.join(config.manualDirectory, 'en/ar87k5d92f23myc5.html'), 'utf8'), content);
+  const published = JSON.parse(await readFile(path.join(config.manualDirectory, 'navigation.json'), 'utf8')) as {
+    group: Record<string, string>; section: Record<string, string>; translationStatus: Record<string, string>;
+  }[];
+
+  assert.deepEqual(published[0]?.group, { 'zh-CN': '', en: 'Guides' });
+  assert.equal(published[0]?.section['en'], 'Developer guides');
+  assert.equal(published[0]?.translationStatus['en'], 'translated');
 });
 
 test('retries a rate-limited request according to Retry-After', async t => {
@@ -1036,15 +1045,21 @@ test('shared manual output directory imports only entries marked as local', asyn
       source: { type: 'local' },
     },
   ]);
+  config.manuals![0]!.section = { 'zh-CN': '用户文档', en: 'User documentation', ja: 'ユーザーガイド' };
   config.locales.push('ja');
   await syncManuals(config);
   await syncManuals(config);
-  const rebuilt = JSON.parse(await readFile(path.join(config.manualDirectory, 'navigation.json'), 'utf8')) as { contentLocales: Record<string, string>; translationStatus: Record<string, string> }[];
+  const rebuilt = JSON.parse(await readFile(path.join(config.manualDirectory, 'navigation.json'), 'utf8')) as {
+    contentLocales: Record<string, string>; translationStatus: Record<string, string>;
+    group: Record<string, string>; section: Record<string, string>;
+  }[];
 
   assert.equal(await readFile(path.join(manualDirectory, 'ja/docs-local-page/figure.svg'), 'utf8'), '<svg/>');
   assert.match(await readFile(path.join(manualDirectory, 'en/docs-local-page.md'), 'utf8'), /English local page/u);
   assert.equal(rebuilt[0]?.contentLocales['ja'], 'zh-CN');
   assert.equal(rebuilt[0]?.translationStatus['ja'], 'missing');
+  assert.equal(rebuilt[0]?.group['en'], 'Guides');
+  assert.equal(rebuilt[0]?.section['en'], 'User documentation');
 
 });
 

@@ -6,7 +6,8 @@ import {
   getCommonMessages,
   getLocaleDefinition,
   siteTargetHref,
-  type DocsTarget,
+  type SearchTarget,
+  searchPageHref,
   parseAPIManifest,
 } from '@galacean/docs-site';
 import { assertNoSymlinkPath } from '../path-validation';
@@ -51,7 +52,7 @@ export async function buildStaticRoutes(
     throw new Error('siteName is required to build static routes');
   }
   const base = normalizeBase(baseValue);
-  const dist = path.join(config.repositoryRoot, 'site/dist');
+  const dist = config.distDirectory ?? path.join(config.repositoryRoot, 'site/dist');
   const dataRoot = path.dirname(
     config.apiConfigured === false
       ? config.manualDirectory
@@ -149,7 +150,8 @@ export async function buildStaticRoutes(
   );
 
   const symbolRouteSegment = createAPISymbolRouteLookup();
-  const searchHref = (target: DocsTarget) => siteTargetHref(paths, target, apiPackages, symbolRouteSegment);
+  const searchHref = (target: SearchTarget) => target.kind === 'external' ? target.url
+    : target.kind === 'page' ? searchPageHref(paths, target) : siteTargetHref(paths, target, apiPackages, symbolRouteSegment);
 
   for (const locale of config.locales) {
     const searchPath = path.join(dataRoot, 'search', `${locale}.json`);

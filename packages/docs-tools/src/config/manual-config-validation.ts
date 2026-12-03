@@ -54,6 +54,15 @@ export function validateManualCollections(
       continue;
     }
     keys.add(item['key']);
+    if (item['section'] !== undefined) {
+      const section = item['section'];
+
+      if (!isRecord(section) ||
+        supportedLocales.some(locale => typeof section[locale] !== 'string' || section[locale].trim() === '') ||
+        Object.keys(section).some(locale => !supportedLocales.includes(locale))) {
+        issues.push(`${prefix}.section must declare a non-empty string for each configured locale`);
+      }
+    }
     if (
       item['routePrefix'] !== undefined &&
       (typeof item['routePrefix'] !== 'string' ||

@@ -510,3 +510,32 @@ void test('preserves applied API translations across locale expansion and remova
   assert.deepEqual(await inspectAPIVersionState(config, version), { status: 'complete' });
   assert.equal(await readFile(wrapper, 'utf8'), translated);
 });
+
+void test('force advances version wrappers to a new immutable snapshot for the same commit', async t => {
+  const values = await fixture();
+
+  t.onTestFinished(() => rm(values.repositoryRoot, { recursive: true, force: true }));
+  const wrapper = path.join(values.apiDirectory, 'first', values.version, 'en.api.json');
+  const before = await readFile(wrapper, 'utf8');
+  const previousRef = JSON.parse(before).$ref as string;
+  const previousSnapshot = await readFile(path.resolve(values.apiDirectory, '..', previousRef), 'utf8');
+  const assetPath = path.join(values.apiDirectory, 'logo.png');
+  const asset = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+  await writeFile(assetPath, asset);
+
+  await generateVersionedAPIDocumentation(values.config, ['first', 'second'], async () => ({
+    metadata: {
+      commit: 'a'.repeat(40), generatorVersion: '0.28.20', sourceHash: 'd'.repeat(64),
+      packages: values.config.apiPackages!.map(pkg => ({ key: pkg.key, name: pkg.name, version: values.version, entries: [] })),
+    },
+    project: {
+      schemaVersion: '2.0', id: 1, name: 'Regenerated', kind: 1, variant: 'project', flags: {},
+      symbolIdMap: {}, files: { entries: {}, reflections: {} }, children: [],
+    },
+  }), undefined, { force: true });
+  assert.notEqual(await readFile(wrapper, 'utf8'), before);
+  assert.deepEqual(await readFile(assetPath), asset);
+  assert.equal(await readFile(path.resolve(values.apiDirectory, '..', previousRef), 'utf8'), previousSnapshot);
+  assert.deepEqual(await inspectAPIVersionState(values.config, values.version), { status: 'complete' });
+});

@@ -1,28 +1,16 @@
-export type APIKindGroup =
-  | 'functions'
-  | 'interfaces'
-  | 'types'
-  | 'classes'
-  | 'variables'
-  | 'enums'
-  | 'properties'
-  | 'methods'
-  | 'members'
-  | 'other';
-
-const groups: Record<number, APIKindGroup> = {
-  64: 'functions',
-  256: 'interfaces',
-  2097152: 'types',
-  128: 'classes',
-  32: 'variables',
-  8: 'enums',
-  16: 'members',
-  1024: 'properties',
-  2048: 'methods',
-};
+import { apiKindGroup } from './api-reflection-kinds';
+import type { APIKindGroup } from './api-reflection-kinds';
 
 const letters: Record<APIKindGroup, string> = {
+  modules: 'M',
+  namespaces: 'N',
+  constructors: 'C',
+  accessors: 'A',
+  signatures: 'S',
+  parameters: 'P',
+  generics: 'T',
+  references: 'R',
+  documents: 'D',
   functions: 'F',
   interfaces: 'I',
   types: 'T',
@@ -34,10 +22,6 @@ const letters: Record<APIKindGroup, string> = {
   members: 'E',
   other: '·',
 };
-
-export function apiKindGroup(kind: number): APIKindGroup {
-  return groups[kind] ?? 'other';
-}
 
 export function APIKindLabel({
   kind,

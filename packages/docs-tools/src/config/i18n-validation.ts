@@ -44,6 +44,12 @@ export function normalizeDocsLocales(value: unknown): unknown {
     });
   }
   const api = result['api'];
+  const search = result['search'];
+
+  if (isRecord(search) && Array.isArray(search['categories'])) {
+    result['search'] = { ...search, categories: search['categories'].map((category: unknown) =>
+      isRecord(category) ? { ...category, title: localeMap(category['title']) } : category) };
+  }
 
   if (isRecord(api) && Array.isArray(api['packages'])) {
     result['api'] = { ...api, packages: api['packages'].map((pkg: unknown) => {
@@ -64,7 +70,9 @@ export function normalizeDocsLocales(value: unknown): unknown {
         return collection;
       }
 
-      return { ...collection, source: { ...collection['source'], locale: normalizeLocale(collection['source']['locale']) } };
+      return { ...collection,
+        ...(collection['section'] === undefined ? {} : { section: localeMap(collection['section']) }),
+        source: { ...collection['source'], locale: normalizeLocale(collection['source']['locale']) } };
     }) };
   }
   const i18n = result['i18n'];

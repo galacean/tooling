@@ -270,8 +270,15 @@ export function isExternalInherited<TReflection extends object>(
   const record: DataRecord = isDataRecord(reflection) ? reflection : {};
   const inheritedFrom = record['inheritedFrom'];
 
-  return (
-    isDataRecord(inheritedFrom) &&
-    index.resolve(inheritedFrom['target']) === undefined
-  );
+  if (!isDataRecord(inheritedFrom)) {
+    return false;
+  }
+  const source = index.resolve(inheritedFrom['target']);
+  const sourceRecord: DataRecord = isDataRecord(source) ? source : {};
+  const sourceId = sourceRecord['id'];
+  const memberId = record['id'];
+  const sourceLocation = typeof sourceId === 'number' ? index.locations.get(sourceId) : undefined;
+  const memberLocation = typeof memberId === 'number' ? index.locations.get(memberId) : undefined;
+
+  return sourceLocation === undefined || sourceLocation.pkg !== memberLocation?.pkg;
 }

@@ -1,4 +1,4 @@
-import { createDocsRoutes } from '@galacean/docs-site';
+import { createDocsRoutes, parseSearchCategories } from '@galacean/docs-site';
 import { normalizeLocale } from '@galacean/docs-site';
 import { normalizeDocsLocales, validateI18n } from './i18n-validation';
 import { isSafePathSegment } from '../path-validation';
@@ -101,6 +101,19 @@ export function validateDocsProjectConfig(config: unknown, configPath: string): 
     const manual = config['manual'];
     const locales = config['locales'];
     const sourceLocale = config['sourceLocale'];
+    const search = config['search'];
+
+    if (search !== undefined) {
+      if (!isRecord(search)) { issues.push('search must be an object'); } else {
+        if (search['categories'] !== undefined) {
+          try { parseSearchCategories(search['categories'], Array.isArray(locales) ? locales as string[] : []); } catch (error) { issues.push(String(error)); }
+        }
+        if (search['sources'] !== undefined && (!Array.isArray(search['sources']) ||
+          search['sources'].some(source => typeof source !== 'string' || source.trim() === ''))) {
+          issues.push('search.sources must contain non-empty JSON file paths');
+        }
+      }
+    }
 
     if (config['packageReadmes'] !== undefined) {
       issues.push(
@@ -157,6 +170,12 @@ export function validateDocsProjectConfig(config: unknown, configPath: string): 
       typeof config['translationDirectory'] !== 'string'
     ) {
       issues.push('translationDirectory must be a string');
+    }
+    if (
+      config['distDirectory'] !== undefined &&
+      typeof config['distDirectory'] !== 'string'
+    ) {
+      issues.push('distDirectory must be a string');
     }
     if (config['routePaths'] !== undefined) {
       const routePaths = config['routePaths'];

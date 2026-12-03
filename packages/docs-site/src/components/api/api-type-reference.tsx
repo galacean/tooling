@@ -9,12 +9,9 @@ export interface APITypeReferenceTarget {
   name: string;
   href: string;
   definitionLabel: string;
-  locale: string;
   signatures: TypeToken[][];
   type?: TypeToken[];
   summary: string;
-  sourceLocale?: string;
-  originalLabel: string;
   noDescription: string;
   membersLabel: string;
   members: { name: string; href: string; kindLabel: ReactNode }[];
@@ -165,12 +162,6 @@ export function APITypeReference({
       <span className="api-reference-summary">
         {target.summary || target.noDescription}
       </span>
-      {target.sourceLocale !== undefined &&
-        target.sourceLocale !== target.locale && (
-          <small>
-            {target.originalLabel}: {target.sourceLocale}
-          </small>
-        )}
       {target.members.length > 0 && (
         <span className="api-reference-members-section">
           <strong>{target.membersLabel}</strong>

@@ -9,7 +9,8 @@ export interface TypeToken {
     | 'literal'
     | 'type'
     | 'keyword'
-    | 'generic';
+    | 'generic'
+    | 'comment';
   reference?: unknown;
 }
 
@@ -66,12 +67,18 @@ export function formatSignature(
   );
 }
 
+const signatureKeywords: Partial<Record<number, string>> = {
+  524288: 'get ', 1048576: 'set ', 16384: 'new ',
+};
+
 function formatTypedSignature(
   signature: JSONOutput.SignatureReflection,
   arrow: boolean,
+  named = true,
 ): TypeToken[] {
   return [
-    ...(arrow ? [] : token(signature.name, 'name')),
+    ...token(signatureKeywords[signature.kind] ?? '', 'keyword'),
+    ...(arrow || !named ? [] : token(signature.name, 'name')),
     ...formatGenerics(signature.typeParameters),
     ...token('('),
     ...join(
@@ -243,23 +250,23 @@ function formatTypedType(
       ];
     case 'reflection': {
       const declaration = type.declaration;
-      const fields = (declaration.children ?? []).flatMap(child =>
-        child.signatures === undefined
-          ? [
-              [
-                ...(child.flags.isReadonly === true
-                  ? token('readonly ', 'keyword')
-                  : []),
-                ...token(child.name, 'name'),
-                ...token(child.flags.isOptional === true ? '?: ' : ': '),
-                ...next(child.type),
-              ],
-            ]
-          : child.signatures.map(signature => formatSignature(signature)),
-      );
-      const signatures = (declaration.signatures ?? []).map(signature =>
-        formatSignature(signature, true),
-      );
+      const fields = (declaration.children ?? []).flatMap(child => {
+        const summary = child.comment?.summary.map(part => part.text).join('').trim() ?? '';
+        const description = summary !== '' ? token(`/** ${summary.replaceAll('*/', '* /')} */\n`, 'comment') : [];
+        const accessors = [child.getSignature, child.setSignature].filter(
+          (signature): signature is JSONOutput.SignatureReflection => signature !== undefined,
+        );
+        const signatures = child.signatures ?? accessors;
+
+        return signatures.length === 0 ? [[
+          ...description,
+          ...(child.flags.isReadonly === true ? token('readonly ', 'keyword') : []),
+          ...token(child.name, 'name'),
+          ...token(child.flags.isOptional === true ? '?: ' : ': '),
+          ...next(child.type),
+        ]] : signatures.map(signature => [...description, ...formatSignature(signature)]);
+      });
+      const callSignatures = declaration.signatures ?? [];
       const indexes = (declaration.indexSignatures ?? []).map(signature => [
         ...token('['),
         ...join(
@@ -274,24 +281,28 @@ function formatTypedType(
         ...next(signature.type),
       ]);
 
-      const singleSignature = signatures[0];
+      const [singleSignature] = callSignatures;
 
       if (
         fields.length === 0 &&
         indexes.length === 0 &&
-        singleSignature !== undefined
+        singleSignature !== undefined && callSignatures.length === 1
       ) {
-        return singleSignature;
+        return formatTypedSignature(singleSignature, true);
       }
 
-      const members = [...fields, ...indexes, ...signatures];
+      const members = [
+        ...fields,
+        ...indexes,
+        ...callSignatures.map(signature => formatTypedSignature(signature, false, false)),
+      ];
       const compact = [
         ...token('{ '),
         ...join(members, '; '),
         ...token(members.length === 0 ? '}' : '; }'),
       ];
 
-      return members.length < 5 &&
+      return !compact.some(part => part.text.includes('\n')) && members.length < 5 &&
         compact.map(part => part.text).join('').length <= 120
         ? compact
         : [...token('{\n  '), ...join(members, ';\n  '), ...token(';\n}')];

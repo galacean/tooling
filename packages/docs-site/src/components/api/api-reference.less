@@ -50,10 +50,6 @@
 .api-tag + .api-tag {
   margin-inline-start: 4px;
 }
-.api-tag--annotation {
-  border-color: color-mix(in srgb, var(--site-green) 45%, var(--site-border));
-  color: var(--site-green);
-}
 .api-tag--deprecated {
   border-color: color-mix(in srgb, var(--site-accent) 40%, var(--site-border));
   color: var(--site-accent);
@@ -81,13 +77,13 @@
   .api-title h1 {
     font-size: 29px;
   }
-  .api-signature-panel .api-description-row:first-child dd {
+  .api-detail-panel .api-description-row--signature dd {
     padding-inline: 12px;
   }
-  .api-signature-panel .api-description-row:first-child dt {
+  .api-detail-panel .api-description-row--signature dt {
     padding-inline: 12px;
   }
-  .api-signature-panel .api-description-row:not(:first-child) {
+  .api-detail-panel .api-description-row:not(.api-description-row--signature) {
     padding-inline: 12px;
   }
   .api-signature {

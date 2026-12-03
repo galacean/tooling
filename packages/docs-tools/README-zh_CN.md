@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-生成 API 数据、同步本地或语雀手册、构建搜索索引与静态路由的 CLI。要求 Node.js 24+。
+生成 TypeDoc API 数据、同步本地或语雀手册、构建包 README 数据、搜索索引与静态路由的 CLI。要求 Node.js 24+。
+
+生成数据由 [@galacean/docs-site](../docs-site/README-zh_CN.md) 渲染。本包产出本地文件，数据发布和前端部署由接入项目负责。
 
 ## 安装与配置
 
@@ -12,13 +14,14 @@
 pnpm add -D @galacean/docs-tools
 ```
 
-创建 `site/docs.config.json`（也支持 TypeScript 和 JavaScript 文件）：
+创建 `site/docs.config.json`，也支持 TypeScript 和 JavaScript 配置文件。
 
 ```json
 {
   "siteName": "Example Docs",
   "sourceLocale": "en",
   "locales": ["en", "zh-CN"],
+  "pages": [{ "slug": null }],
   "api": {
     "dataDirectory": "site/public/data/api",
     "repository": "https://github.com/example/project.git",
@@ -42,75 +45,116 @@ pnpm add -D @galacean/docs-tools
 }
 ```
 
-`sourceLocale` 和 `locales` 必填，按需配置 `api` 与 `manual`。语雀来源和其他选项见[配置字段定义](src/config/types.ts)；`tokenEnv` 填写保存语雀 Token 的环境变量名。
+将示例仓库、版本和包路径替换成项目实际值。API 版本须为仓库中已存在的严格 SemVer Git 标签，例如 `1.3.0`。执行 `manual sync` 前，按下文准备本地手册源文件。
 
-`dataBaseUrls` 可声明位于 `data/` 之前的 `production`、`development` 发布前缀。业务选择地址，CLI 生成本地文件后由业务发布。浏览器配置单独传给 `@galacean/docs-site`。
+### 配置与路径
 
-## 命令
+| 配置项 | 含义 |
+| --- | --- |
+| `sourceLocale` / `locales` | 必填的 API 源语言和启用语言，`locales` 必须包含 `sourceLocale`。 |
+| `api` / `manual` | 按需配置文档区。 |
+| `siteName` | 生成静态路由时必填。 |
+| `pages` | 可序列化的自定义页面声明；声明 `{ "slug": null }` 后生成独立首页。 |
+| `distDirectory` | 前端构建产物目录，默认 `site/dist`。 |
+| `translationDirectory` | 翻译任务与持久归档目录，默认 `tmp/docs-tools`。 |
+| `dataBaseUrls` | 可选的 `production`、`development` 发布前缀，位于 `data/` 之前，由应用选择使用哪个地址。 |
 
-`--config` 放在其他参数之前，路径相对于仓库根目录：
+配置文件、数据目录、包目录、手册来源目录和搜索源路径均相对于仓库根目录；包内的 `tsconfig`、入口 `source`/`types` 和 README 文件相对于包的 `directory`。文件系统路径须位于仓库内部。
+
+`locales`、`routePaths` 和页面声明需与传给 `DocsSite` 的浏览器配置一致。文件系统输出目录与数据发布 URL 分别配置。完整字段见[配置类型](src/config/types.ts)。
+
+## 构建流程
+
+`--config <path>` 紧跟在命令之后，放在其他参数之前。以上述配置为例：
 
 ```sh
 pnpm exec galacean-docs api generate --config site/docs.config.json
+pnpm exec galacean-docs manual sync --config site/docs.config.json
+pnpm exec galacean-docs package-readmes build --config site/docs.config.json
 pnpm exec galacean-docs search build --config site/docs.config.json
-pnpm exec galacean-docs --help
+
+# 执行项目自己的前端构建，产出 site/dist/index.html。
+pnpm exec galacean-docs routes build --config site/docs.config.json
 ```
 
-| 命令 | 用途 |
-| --- | --- |
-| `api generate` | 默认生成最新配置 SemVer 版本；`--version <tag>` 选择其他版本，`--force` 强制重建。 |
-| `api extract` / `api apply` | 提取 API 注释翻译任务并应用译文。 |
-| `api status` | 检查 API 生成与译文归档状态。 |
-| `api translations migrate` | 从现有 API 快照导入完整译文。 |
-| `manual sync` | 同步本地或语雀手册集合。 |
-| `manual translations migrate` | 通过 `<collection> <locale> <legacy-dir>` 映射导入旧译文。 |
-| `package-readmes build` | 生成多语言包 README 数据。 |
-| `search build` | 根据 API、README 和手册构建索引。 |
-| `routes build` | 前端构建后生成静态路由。 |
-| `skills sync` | 安装内置翻译 skill。 |
+先生成已启用的内容，再构建搜索索引；前端构建完成后生成静态路由。项目未使用的文档区可省略相应内容命令。前端构建需将生成的 `data/` 与资源一起发布，或由应用指向数据的发布前缀。
 
-`routes build` 需要配置 `siteName`，并读取 `site/dist/index.html`。子路径部署设置 `SITE_BASE_PATH`，生成完整 canonical URL 时设置 `VITE_SITE_ORIGIN`。
+## 内容来源
 
-## 翻译与语言选择
+### API 与包 README
 
-公共界面内置英文、简体/繁体中文、日语、韩语、德语、葡萄牙语、西班牙语、法语、土耳其语、阿拉伯语、俄语、乌克兰语、泰语。项目的 `locales` 决定启用语言，并可通过 `i18n` 扩展其他语言定义与字典。规范化后重复的语言 ID、冲突的语言映射键会报错。
-
-安装或校验两个内置 skill：
+`api generate` 默认为最新配置的 SemVer 版本生成全部已配置包的文档。可用 `--version <tag>` 选择历史版本，用 `--force` 强制重建已有版本。
 
 ```sh
-pnpm exec galacean-docs skills sync
-pnpm exec galacean-docs skills sync --check
+pnpm exec galacean-docs api generate --config site/docs.config.json --version 1.3.0 --force
 ```
 
-[API 翻译](skills/api-documentation-translation/SKILL.md)与[手册/README 翻译](skills/manual-documentation-translation/SKILL.md)在用户未指定时提供源语言选择、目标多选与全选；已明确的选择直接执行。`all` 仅指当前配置语言，并按每份文档排除其实际源语言。各手册集合、README 的源语言可以与 API 项目不同。
+API 清单包含声明归属于当前配置包的公开导出，保留包内别名和命名空间导出。依赖的再导出由所属包提供文档，不重复进入当前包的导航、搜索和路由。跨包引用通过符号身份指向所属包的源码声明，对歧义名称不做猜测。
 
-```sh
-pnpm exec galacean-docs api locales sync --config <config>
-pnpm exec galacean-docs api extract --config <config> --source-locale en --target-locales ja,ko,de --dry-run
-pnpm exec galacean-docs manual extract --config <config> --source-locale all --target-locales all
-pnpm exec galacean-docs package-readmes extract --config <config> --target-locales all
-pnpm exec galacean-docs translations status --config <config>
-pnpm exec galacean-docs translations check --config <config> --require-complete
+设置 `api.typedocOptions.excludeNotDocumented: false` 可保留无注释的公开 API，与包归属规则独立。强制重建会更新版本引用文件，内容寻址快照仍不可变。
+
+`package-readmes build` 使用 `api.packages[].readme.files` 中的显式映射。README 的 `readme.sourceLocale` 默认使用项目 `sourceLocale`，文件名可使用任意约定，包括下划线。
+
+### 本地手册
+
+本地集合从来源目录读取 `navigation.json` 和 `<locale>/<slug>.md`：
+
+```text
+site/manual/
+├── navigation.json
+└── en/
+    └── getting-started.md
 ```
 
-`api extract` 默认选择最新配置版本，历史版本需指定 `--version`。`--packages`、`--collections`、`--pages` 分别限制相应类型的资源范围。`--locale` 保留为单目标别名，与 `--target-locales` 互斥。`--dry-run` 不创建任务。`api locales sync` 从已验证模型补齐语言入口，不重建历史源码；模型损坏仍会失败。
+最小 `navigation.json`：
 
-API apply 沿用现有结果格式。新任务的 `reusableTranslations` 根据归档中的逐字段源文指纹生成，合并这些值与新译字段形成完整结果；字段 key 相同不代表源文未变。
-
-Manual/README 结果包含 `locale`、`sourceHash`、译文 `content`、`title`、`group`。结果保存到任务旁，再用 `manual apply` 或 `package-readmes apply` 提交 task/result 对。工具校验 Markdown 保护语法、HTML 标签树/属性、代码、占位符及内部标题锚点。显式维护的目标文件优先，需要直接维护，archive apply 不覆盖它们。
-
-持久正文与提交元数据位于 `<translationDirectory>/translation-cache/manual/` 或 `package-readmes/`；API 归档位于 `translation-cache/api/`。临时任务分别位于 `api-translation/`、`manual-translation/`、`package-readmes-translation/`。清理生成数据时保留 `translation-cache`，临时 CI 工作区也需恢复/保存它。`translationDirectory` 默认为 `tmp/docs-tools`。
-
-新增语言无需预建空手册文件：生成时使用有效归档或带标识的原文回退。缺少匹配源文元数据的旧手册归档保留供复核，不自动当作最新译文。apply 后执行项目自己的手册/README、搜索及静态路由构建命令。发布要求完整覆盖时使用 `translations check --require-complete`。工具不会自动调用翻译服务、发布文档或部署站点。
-
-## 开发
-
-```sh
-pnpm --filter @galacean/docs-tools test
-pnpm --filter @galacean/docs-tools check:ts
+```json
+[
+  {
+    "slug": "getting-started",
+    "title": { "en": "Getting started" },
+    "group": { "en": "Guides" }
+  }
+]
 ```
 
-## routePaths
+按需在对应语言目录维护译文，并补充该语言的 `title`/`group`。缺译时使用有效归档或带标识的原文回退，无需预建占位文件。
+
+集合可通过 `section` 声明分类，例如 `{ "en": "Developer documentation", "zh-CN": "开发文档" }`，需提供所有启用语言的非空名称。该字段在侧栏显示不可点击、不可折叠的分类标题，不增加菜单层级，也不改变来源分组、路由和翻译标识。集合按配置顺序展示，分类相同的相邻集合共用一个标题。文档级 `group` 继续表示可折叠菜单路径。
+
+### 语雀手册
+
+语雀集合支持整库同步（`source.mode: 'repo'`）和指定文档（`source.mode: 'documents'`）。配置 `baseURL`、`tokenEnv`、`locale`，再根据[来源类型](src/config/types.ts)提供 `namespace` 或 `documents`。
+
+`tokenEnv` 填写保存 Token 的环境变量名。`manual sync` 拉取所配置的内容，生成用于渲染和翻译的本地手册数据。
+
+## 搜索索引
+
+`search build` 合并手册、API 符号和包 README。项目特有内容可通过 `search.sources` 指向 JSON `SearchRecord[]` 文件，并在 `search.categories` 声明自定义分类：
+
+```json
+{
+  "pages": [{ "slug": "examples", "title": { "en": "Examples", "zh-CN": "示例" } }],
+  "search": {
+    "categories": [{
+      "key": "examples",
+      "title": { "en": "Examples", "zh-CN": "示例" },
+      "page": "examples"
+    }],
+    "sources": ["site/search/examples.json"]
+  }
+}
+```
+
+将这些字段合并进项目配置，并在运行时声明相同的分类和页面。分类格式为 `{ key, title, icon?, page? }`，key 必须唯一，不能使用 `all`、`manual`、`api`。
+
+业务内容提取由站点适配器负责，共享索引器负责校验、按目标语言分配记录、按 `sourceLocale` 生成拼音并输出完整索引。每个目标语言提供一条记录，复用未翻译内容时保留真实 `sourceLocale`。搜索源缺失或非法时构建失败。
+
+记录支持文档目标、带可选查询参数与锚点的页面目标，以及 HTTP(S) 外链，详见 [SearchRecord](../docs-site/src/search/source.ts)。页面目标必须引用 `pages` 中声明的站内页面；`routes build` 校验其静态入口，忽略查询参数和锚点。外链无需静态入口。嵌入应用通过自己的链接函数生成 URL。
+
+## 路由与部署
+
+通过 `routePaths` 定义独立站点的文档区路径：
 
 ```json
 {
@@ -122,6 +166,108 @@ pnpm --filter @galacean/docs-tools check:ts
 }
 ```
 
-该配置只用于独立站点的路径、静态页面、sitemap 和语言替代链接。搜索索引保存文档目标，嵌入应用通过 href 生成链接。
+模板以 `/` 开始和结束，且包含一个 `:locale` 路径段。运行时共用这些模板，使静态页面、sitemap 和语言替代链接与浏览器路由一致。搜索索引保存目标对象，不保存部署 URL。
 
-静态页面仅在 `pages` 显式声明 `{ "slug": null }` 时生成独立首页；只接入手册或 API 时无需声明首页。
+`routes build` 需要 `siteName`，并读取 `distDirectory` 下的 `index.html`。仅在 `pages` 显式声明 `{ "slug": null }` 时生成独立首页；只接入手册或 API 时无需声明首页。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `SITE_BASE_PATH` | 部署挂载路径，默认 `/`，需与运行时 `baseURL` 和前端资源路径一致。 |
+| `VITE_SITE_ORIGIN` | 用于生成完整 canonical URL 和 sitemap 的公开站点 origin。 |
+
+## 翻译流程
+
+### 语言与范围
+
+`locales` 决定项目启用语言。运行时内置 14 种界面语言，并通过 `i18n` 支持额外语言定义和字典，详见[运行时语言配置](../docs-site/README-zh_CN.md#语言与文案)。规范化后重复的语言 ID 和冲突的语言映射键会报错。
+
+API 源语言由 `sourceLocale` 指定，手册使用各集合的 `source.locale`，README 使用 `readme.sourceLocale` 或项目默认值。`all` 仅指当前配置语言，并按每份文档排除其实际源语言。
+
+安装或校验内置 agent skill：
+
+```sh
+pnpm exec galacean-docs skills sync
+pnpm exec galacean-docs skills sync --check
+```
+
+[API 翻译 skill](skills/api-documentation-translation/SKILL.md) 和[手册/README 翻译 skill](skills/manual-documentation-translation/SKILL.md) 提供结果格式与校验要求。未指定语言时提供源语言选择、目标多选与全选；已明确的选择直接执行。
+
+### 提取、翻译与应用
+
+```sh
+pnpm exec galacean-docs api locales sync --config site/docs.config.json
+pnpm exec galacean-docs api extract --config site/docs.config.json --source-locale en --target-locales all --dry-run
+pnpm exec galacean-docs manual extract --config site/docs.config.json --source-locale all --target-locales all --dry-run
+pnpm exec galacean-docs package-readmes extract --config site/docs.config.json --target-locales all --dry-run
+```
+
+`--dry-run` 只预览，不创建任务文件。去掉该参数后重新提取，翻译任务字段，再将结果文件保存到任务旁。
+
+- `api extract` 默认选择最新配置版本，历史版本使用 `--version`。
+- `--target-locales` 接受逗号分隔列表或 `all`；`--locale` 为单目标别名，与其互斥。
+- `--packages` 限制 API/README 范围；`--collections`、`--pages` 限制手册范围。
+- `api locales sync` 从已验证模型补齐语言引用文件，不重建源码标签；模型损坏仍会报错。
+
+替换示例中的任务与结果路径，执行对应命令：
+
+```sh
+pnpm exec galacean-docs api apply --config site/docs.config.json path/to/task.json path/to/result.json
+pnpm exec galacean-docs manual apply --config site/docs.config.json path/to/task.json path/to/result.json
+pnpm exec galacean-docs package-readmes apply --config site/docs.config.json path/to/task.json path/to/result.json
+```
+
+每个 apply 命令接受一组或多组 task/result 对。API 结果包含 `locale`、`version`、`sourceHash` 和 `translations`。合并任务中的 `reusableTranslations` 与新译字段，形成完整结果；复用依据为归档中的逐字段源文指纹，字段 key 相同不足以证明可复用。
+
+手册/README 结果包含 `locale`、`sourceHash`、译文 `content`、`title` 和 `group`。工具校验 Markdown 保护语法、HTML 标签树与属性、代码、占位符和内部标题链接。显式维护的目标文件优先，需要直接修改，archive apply 不会覆盖。缺少匹配源文元数据的旧归档保留供复核，不自动视为最新译文。
+
+应用译文后，按构建顺序重新生成受影响内容、搜索索引、前端与静态路由，再检查覆盖情况：
+
+```sh
+pnpm exec galacean-docs translations status --config site/docs.config.json
+pnpm exec galacean-docs translations check --config site/docs.config.json --require-complete
+```
+
+严格检查在必需译文不完整时失败。工具不会自动调用翻译服务。
+
+### 临时任务与持久归档
+
+以下路径均相对于 `translationDirectory`，默认值为 `tmp/docs-tools`：
+
+| 目录 | 内容 |
+| --- | --- |
+| `api-translation/`、`manual-translation/`、`package-readmes-translation/` | 可清理的任务与结果文件。 |
+| `translation-cache/api/` | 持久 API 翻译归档。 |
+| `translation-cache/manual/`、`translation-cache/package-readmes/` | 持久译文正文与提交元数据。 |
+
+清理生成数据时保留 `translation-cache`，临时 CI 工作区也需恢复和保存该目录。
+
+## 命令参考
+
+通过 `pnpm exec galacean-docs --help` 查看参数格式。需要配置的命令均将 `--config <path>` 放在其他参数之前。
+
+| 命令 | 用途 |
+| --- | --- |
+| `api generate` | 生成 API 数据，支持 `--version`、`--force` 和位置参数包 key。 |
+| `api status` | 检查生成与译文归档状态，可选 `--version`。 |
+| `api locales sync` | 从已有模型补齐语言引用文件，可选 `--version`。 |
+| `api extract` / `api apply` | 提取 API 翻译任务并应用结果。 |
+| `api translations migrate` | 从现有快照导入完整译文，可选 `--version`。 |
+| `api snapshots clean` | 清理未被引用的 API 快照。 |
+| `manual sync` | 同步本地或语雀集合。 |
+| `manual extract` / `manual apply` | 提取手册翻译任务并应用结果。 |
+| `manual translations migrate` | 通过 `<collection> <locale> <legacy-dir>` 三元组导入旧译文。 |
+| `package-readmes build` | 生成多语言包 README 数据。 |
+| `package-readmes extract` / `package-readmes apply` | 提取 README 翻译任务并应用结果。 |
+| `search build` | 构建所有语言的搜索索引。 |
+| `routes build` | 前端构建后生成并校验静态路由。 |
+| `translations status` / `translations check` | 查看覆盖情况，`check --require-complete` 要求完整译文。 |
+| `skills sync` | 安装内置翻译 skill，`--check` 校验安装结果。 |
+
+## 开发
+
+在 tooling 仓库根目录执行：
+
+```sh
+pnpm --filter @galacean/docs-tools test --run
+pnpm --filter @galacean/docs-tools check:ts
+```

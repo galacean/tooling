@@ -17,16 +17,14 @@ import {
   DocumentError,
   DocumentLoading,
   DocsSidebarCollapse,
+  DocsSidebarGroup,
+  DocsSidebarLink,
   headingId,
   HTMLDocumentContent,
   Icon,
   MarkdownContent,
 } from '../shared';
-import {
-  buildManualNavigationGroups,
-  flattenManualGroups,
-  getPagesInGroups,
-} from './manual-navigation';
+import { useManualNavigation } from './use-manual-navigation';
 import type {
   ManualNavigationGroup,
   ManualNavigationNode,
@@ -116,12 +114,6 @@ function ManualPageContent(props: ManualPageProps) {
   const sidebarId = useId();
   const tocId = useId();
   const articleRef = useRef<HTMLElement | null>(null);
-  const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>(
-    {},
-  );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {},
-  );
   const [expandedToc, setExpandedToc] = useState<Record<string, boolean>>({});
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isTocHidden, setIsTocHidden] = useState(false);
@@ -135,7 +127,7 @@ function ManualPageContent(props: ManualPageProps) {
       onContentLocalesChange?.(selectedAlternates);
     }
   }, [pages, selectedAlternates, onContentLocalesChange]);
-  const groups = buildManualNavigationGroups(pages ?? []);
+  const navigation = useManualNavigation(pages, displayedSlug);
   const resourceHref = assetHref && ((path: string) => assetHref(locale, path));
   const resolveLink = (raw: string) => resolveManualLink(raw, displayedSlug, pages, getPageHref, resourceHref);
   const resolveImage = (raw: string) => {
@@ -170,28 +162,7 @@ function ManualPageContent(props: ManualPageProps) {
     lastModified === undefined
       ? undefined
       : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(lastModified);
-  const containsCurrentPage = (page: ManualNavigationNode): boolean =>
-    page.slug === displayedSlug || page.children.some(containsCurrentPage);
-  const containsCurrentGroupPage = (group: ManualNavigationGroup): boolean =>
-    group.pages.some(containsCurrentPage) ||
-    group.groups.some(containsCurrentGroupPage);
-  const collapsibleGroups = flattenManualGroups(groups).filter(
-    group => group.title !== '',
-  );
-  const collapsiblePages = getPagesInGroups(groups).filter(
-    page => page.children.length > 0,
-  );
-  const expansionStates = [
-    ...collapsibleGroups.map(group => expandedGroups[group.key] ?? true),
-    ...collapsiblePages.map(
-      page =>
-        expandedPages[page.slug] ?? page.children.some(containsCurrentPage),
-    ),
-  ];
-  const isNavigationFullyCollapsed =
-    expansionStates.length > 0 &&
-    expansionStates.every(isExpanded => !isExpanded);
-  const navigationToggleLabel = isNavigationFullyCollapsed
+  const navigationToggleLabel = navigation.fullyCollapsed
     ? t.expandAll
     : t.collapseAll;
   const sidebarToggleLabel = isSidebarCollapsed
@@ -246,35 +217,8 @@ function ManualPageContent(props: ManualPageProps) {
       </div>
     </div>
   );
-  const setNavigationExpanded = (isExpanded: boolean) => {
-    setExpandedGroups(
-      Object.fromEntries(
-        flattenManualGroups(groups).map(group => [group.key, isExpanded]),
-      ),
-    );
-    setExpandedPages(
-      Object.fromEntries(collapsiblePages.map(page => [page.slug, isExpanded])),
-    );
-  };
-  const toggleNavigation = () =>
-    setNavigationExpanded(isNavigationFullyCollapsed);
   const locateCurrentPage = () => {
-    setExpandedGroups(current => ({
-      ...current,
-      ...Object.fromEntries(
-        collapsibleGroups
-          .filter(containsCurrentGroupPage)
-          .map(group => [group.key, true]),
-      ),
-    }));
-    setExpandedPages(current => ({
-      ...current,
-      ...Object.fromEntries(
-        collapsiblePages
-          .filter(page => page.children.some(containsCurrentPage))
-          .map(page => [page.slug, true]),
-      ),
-    }));
+    navigation.expandCurrentPage();
 
     window.setTimeout(() => {
       sidebarRef.current
@@ -305,37 +249,22 @@ function ManualPageContent(props: ManualPageProps) {
     >
       {items.map(page => {
         const hasChildren = page.children.length > 0;
-        const isExpanded =
-          expandedPages[page.slug] ?? page.children.some(containsCurrentPage);
+        const isExpanded = navigation.isPageExpanded(page);
 
         return (
           <li key={page.slug}>
-            <div
-              className="manual-nav-row"
-              style={
-                { '--manual-nav-depth': `${depth * 24}px` } as CSSProperties
-              }
-            >
-              <Link
-                to={getPageHref(page.slug)}
-                aria-current={page.slug === displayedSlug ? 'page' : undefined}
-                title={page.title}
-              >
-                <span className="manual-nav-item-indent" aria-hidden="true" />
-                <span className="manual-nav-item-title">{page.title}</span>
-              </Link>
-              {hasChildren && (
+            <DocsSidebarLink
+              to={getPageHref(page.slug)}
+              label={page.title}
+              depth={depth}
+              aria-current={page.slug === displayedSlug ? 'page' : undefined}
+              toggle={hasChildren && (
                 <button
                   type="button"
                   className="manual-nav-toggle"
                   aria-label={getToggleLabel(isExpanded, page.title)}
                   aria-expanded={isExpanded}
-                  onClick={() =>
-                    setExpandedPages(current => ({
-                      ...current,
-                      [page.slug]: !isExpanded,
-                    }))
-                  }
+                  onClick={() => navigation.togglePage(page)}
                 >
                   <Icon
                     name="chevronDown"
@@ -344,7 +273,7 @@ function ManualPageContent(props: ManualPageProps) {
                   />
                 </button>
               )}
-            </div>
+            />
             {hasChildren &&
               isExpanded &&
               renderNavigationItems(page.children, '', depth + 1)}
@@ -366,45 +295,40 @@ function ManualPageContent(props: ManualPageProps) {
         group.key,
       );
     }
-    const isExpanded = expandedGroups[group.key] ?? true;
+    const isExpanded = navigation.isGroupExpanded(group);
 
     return (
-      <section className="manual-nav-group" key={group.key || 'ungrouped'}>
-        <button
-          type="button"
-          className="manual-nav-group-heading"
-          data-current={containsCurrentGroupPage(group) ? 'true' : undefined}
-          aria-label={getToggleLabel(isExpanded, group.title)}
-          aria-expanded={isExpanded}
-          style={{ '--manual-nav-depth': `${depth * 24}px` } as CSSProperties}
-          onClick={() =>
-            setExpandedGroups(current => ({
-              ...current,
-              [group.key]: !isExpanded,
-            }))
-          }
-        >
-          <span className="manual-nav-group-surface">
-            <span className="manual-nav-group-chevron" aria-hidden="true">
-              <Icon name="chevronDown" style={{ width: 16, height: 16 }} />
-            </span>
-            <span className="manual-nav-group-title">{group.title}</span>
-          </span>
-        </button>
-        {isExpanded &&
-          group.items.map(item =>
-            'slug' in item
-              ? renderNavigationItems(
-                  [item],
-                  'manual-nav-group-pages',
-                  depth,
-                  item.slug,
-                )
-              : renderNavigationGroup(item, depth + 1),
-          )}
-      </section>
+      <DocsSidebarGroup
+        key={group.key}
+        title={group.title}
+        expanded={isExpanded}
+        depth={depth}
+        toggleLabel={getToggleLabel(isExpanded, group.title)}
+        onToggle={() => navigation.toggleGroup(group)}
+      >
+        {isExpanded && group.items.map(item =>
+          'slug' in item
+            ? renderNavigationItems(
+                [item],
+                'manual-nav-group-pages',
+                depth,
+                item.slug,
+              )
+            : renderNavigationGroup(item, depth + 1),
+        )}
+      </DocsSidebarGroup>
     );
   }
+  const renderNavigation = () => navigation.sections.map(section =>
+    section.title === undefined
+      ? section.groups.map(group => renderNavigationGroup(group))
+      : (
+          <section className="manual-nav-section" key={section.key} aria-label={section.title}>
+            <h3 className="manual-nav-section-heading">{section.title}</h3>
+            {section.groups.map(group => renderNavigationGroup(group))}
+          </section>
+        ),
+  );
   const renderTocItems = (items: ManualTocNode[], depth = 0): ReactNode => (
     <ul className="manual-toc-list">
       {items.map(item => {
@@ -590,7 +514,7 @@ function ManualPageContent(props: ManualPageProps) {
       className={`manual-layout${isTocHidden ? ' is-toc-hidden' : ''}${isSidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
     >
       {slug !== undefined && (
-        <details className="manual-mobile-directory">
+        <details className="manual-mobile-directory docs-mobile-navigation">
           <summary>{t.mobileDirectory}</summary>
           <nav>
             <div className="manual-mobile-directory-actions">
@@ -608,19 +532,19 @@ function ManualPageContent(props: ManualPageProps) {
                 className="manual-sidebar-action"
                 aria-label={navigationToggleLabel}
                 title={navigationToggleLabel}
-                aria-pressed={isNavigationFullyCollapsed}
-                onClick={toggleNavigation}
+                aria-pressed={navigation.fullyCollapsed}
+                onClick={navigation.toggleAll}
               >
                 <ManualActionIcon
-                  name={isNavigationFullyCollapsed ? 'expand' : 'collapse'}
+                  name={navigation.fullyCollapsed ? 'expand' : 'collapse'}
                 />
               </button>
             </div>
-            {groups.map(group => renderNavigationGroup(group))}
+            {renderNavigation()}
           </nav>
         </details>
       )}
-      <aside className="manual-sidebar" id={sidebarId} ref={sidebarRef}>
+      <aside className="manual-sidebar docs-navigation" id={sidebarId} ref={sidebarRef}>
         <div className="manual-sidebar-label">
           <div className="manual-sidebar-label-title">
             <Icon name="directory" className="manual-sidebar-label-icon" />
@@ -648,11 +572,11 @@ function ManualPageContent(props: ManualPageProps) {
               className="manual-sidebar-action"
               aria-label={navigationToggleLabel}
               title={navigationToggleLabel}
-              aria-pressed={isNavigationFullyCollapsed}
-              onClick={toggleNavigation}
+              aria-pressed={navigation.fullyCollapsed}
+              onClick={navigation.toggleAll}
             >
               <ManualActionIcon
-                name={isNavigationFullyCollapsed ? 'expand' : 'collapse'}
+                name={navigation.fullyCollapsed ? 'expand' : 'collapse'}
               />
             </button>
           </div>
@@ -662,7 +586,7 @@ function ManualPageContent(props: ManualPageProps) {
           ref={sidebarRef}
           aria-label={t.mobileDirectory}
         >
-          {groups.map(group => renderNavigationGroup(group))}
+          {renderNavigation()}
         </nav>
       </aside>
       <DocsSidebarCollapse
@@ -714,14 +638,15 @@ function ManualPageContent(props: ManualPageProps) {
           ) : (
             <>
               {displayedContent.contentLocale !== undefined && displayedContent.contentLocale !== locale && (
-                <p role="status">{t.fallbackNotice ?? getCommonMessages(locale, i18n).fallbackNotice}</p>
+                <div className="manual-translation-notice" role="status">
+                  <Icon name="language" />
+                  <p>{t.fallbackNotice ?? getCommonMessages(locale, i18n).fallbackNotice}</p>
+                </div>
               )}
               <div lang={displayedContent.contentLocale ?? locale} dir={getLocaleDefinition(displayedContent.contentLocale ?? locale, i18n.localeDefinitions).direction}>
               {displayedContent.format === 'html' ? (
                 <>
-                  {!/<h1(?:\s|>)/iu.test(displayedContent.text) && (
-                    <h1>{displayedPageTitle}</h1>
-                  )}
+                  <h1>{displayedPageTitle}</h1>
                   <HTMLDocumentContent resolveLink={resolveLink} resolveImage={resolveImage} html={displayedContent.text} messages={t} />
                 </>
               ) : (

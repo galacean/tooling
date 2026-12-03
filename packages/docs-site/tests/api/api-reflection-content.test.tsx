@@ -44,10 +44,12 @@ describe('shared API reflection content', () => {
               sourceLocale: 'en',
               originalLabel: 'Original',
               noDescription: 'None',
+              membersLabel: 'Members',
               members: [
                 {
                   name: 'value',
                   href: '/en/api/example/current/Result/#value',
+                  kindLabel: <APIKindLabel kind={1024} label="Properties" compact />,
                 },
               ],
             }}
@@ -63,6 +65,9 @@ describe('shared API reflection content', () => {
     expect(markup).toContain('href="/en/api/example/current/Result/"');
     expect(markup).toContain('A result type.');
     expect(markup).toContain('Original: en');
+    expect(markup).toContain('class="api-reference-members-section"');
+    expect(markup).toContain('<strong>Members</strong>');
+    expect(markup).toContain('api-kind-properties is-compact');
     expect(markup).toContain('href="/en/api/example/current/Result/#value"');
   });
 
@@ -82,6 +87,7 @@ describe('shared API reflection content', () => {
             summary: '',
             originalLabel: 'Original',
             noDescription: 'None',
+            membersLabel: 'Members',
             members: [],
           }}
         />
@@ -113,6 +119,7 @@ describe('shared API reflection content', () => {
               summary: 'A result type.',
               originalLabel: 'Original',
               noDescription: 'None',
+              membersLabel: 'Members',
               members: [],
             }}
           />
@@ -268,6 +275,37 @@ describe('shared API reflection content', () => {
         <APIReflectionSections
           overviewLabel="Overview"
           reflectionLabel={<strong>Example</strong>}
+          relations={[
+            {
+              id: 'extends',
+              label: 'Extends',
+              types: [
+                {
+                  content: <code key="base">Base</code>,
+                  inheritedGroups: [
+                    {
+                      id: 'inherited-methods',
+                      label: 'Methods',
+                      members: [
+                        {
+                          id: '12',
+                          name: 'inheritedRun',
+                          href: '#inheritedRun',
+                          kindLabel: <span>Method</span>,
+                          children: <p>Inherited docs</p>,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'implements',
+              label: 'Implements',
+              types: [{ content: <code key="contract">Contract</code> }],
+            },
+          ]}
           groups={[
             {
               id: 'api-group-methods',
@@ -299,6 +337,12 @@ describe('shared API reflection content', () => {
 
     expect(markup).toContain('id="api-overview"');
     expect(markup).toContain('<strong>Example</strong>');
+    expect(markup).toContain('<details open=""><summary>Extends</summary>');
+    expect(markup).toContain('<details><summary>Methods</summary>');
+    expect(markup).toContain('Extends');
+    expect(markup).toContain('<code>Base</code>');
+    expect(markup).toContain('href="#inheritedRun"');
+    expect(markup).toContain('<code>Contract</code>');
     expect(markup).toContain('id="api-group-methods"');
     expect(markup).toContain('href="#run"');
     expect(markup).toContain('id="stop"');

@@ -73,6 +73,106 @@ const reflection = {
 };
 
 describe('APIReflectionDetail', () => {
+  it('groups inherited members under their parent type and keeps unmatched members at the root', () => {
+    const inheritedReflection = {
+      ...reflection,
+      extendedTypes: [
+        { type: 'reference', target: -1, name: 'BaseOne' },
+        { type: 'reference', target: -1, name: 'BaseTwo' },
+        { type: 'reference', target: -1, name: 'pkgOne.Base' },
+        { type: 'reference', target: -1, name: 'pkgTwo.Base' },
+        { type: 'reference', target: -1, name: 'Base' },
+        { type: 'reference', target: -1, name: 'Base' },
+      ],
+      children: [
+        {
+          id: 10,
+          name: 'firstInherited',
+          kind: 1024,
+          variant: 'declaration',
+          flags: { isInherited: true },
+          inheritedFrom: {
+            type: 'reference',
+            target: -1,
+            name: 'pkg.BaseOne.firstInherited',
+          },
+        },
+        {
+          id: 11,
+          name: 'secondInherited',
+          kind: 1024,
+          variant: 'declaration',
+          flags: { isInherited: true },
+          inheritedFrom: {
+            type: 'reference',
+            target: -1,
+            name: 'pkg.BaseTwo.secondInherited',
+          },
+        },
+        {
+          id: 12,
+          name: 'unmatchedInherited',
+          kind: 1024,
+          variant: 'declaration',
+          flags: { isInherited: true },
+          inheritedFrom: {
+            type: 'reference',
+            target: -1,
+            name: 'pkg.OtherBase.unmatchedInherited',
+          },
+        },
+        {
+          id: 13,
+          name: 'ambiguousInherited',
+          kind: 1024,
+          variant: 'declaration',
+          flags: { isInherited: true },
+          inheritedFrom: {
+            type: 'reference',
+            target: -1,
+            name: 'Base.ambiguousInherited',
+          },
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <MemoryRouter>
+        <APIReflectionDetail
+          reflection={inheritedReflection}
+          showInherited
+          messages={messages}
+          getGroupLabel={() => 'Properties'}
+          renderKind={(_kind, compact) => <span>{compact ? 'P' : 'Property'}</span>}
+          renderSource={() => null}
+          renderComment={() => null}
+          renderType={type => <code>{JSON.stringify(type)}</code>}
+          renderTokens={tokens => <code>{tokens.map(token => token.text).join('')}</code>}
+          isExternalInherited={member =>
+            (member as { flags?: { isInherited?: boolean } }).flags?.isInherited === true
+          }
+        />
+      </MemoryRouter>,
+    );
+
+    const overview = markup.split('class="api-overview-tree">')[1] ?? '';
+    const parentBranches =
+      overview.split('<strong class="api-overview-root">')[0] ?? '';
+    const rootBranches =
+      overview.split('<strong class="api-overview-root">')[1] ?? '';
+    const firstParent = parentBranches.indexOf('BaseOne');
+    const firstMember = parentBranches.indexOf('firstInherited');
+    const secondParent = parentBranches.indexOf('BaseTwo');
+    const secondMember = parentBranches.indexOf('secondInherited');
+
+    expect(firstParent).toBeGreaterThanOrEqual(0);
+    expect(firstMember).toBeGreaterThan(firstParent);
+    expect(secondParent).toBeGreaterThan(firstMember);
+    expect(secondMember).toBeGreaterThan(secondParent);
+    expect(rootBranches).toContain('unmatchedInherited');
+    expect(rootBranches).toContain('ambiguousInherited');
+    expect(parentBranches).not.toContain('ambiguousInherited');
+  });
+
   it('renders generic declarations, signatures, grouped members, and consumer-provided content', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter>

@@ -1,4 +1,6 @@
 {
+  "searchCategories": "Catégories de recherche",
+  "all": "Tout",
   "home": "Accueil",
   "api": "API",
   "apiPackage": "Paquet API",

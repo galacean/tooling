@@ -125,7 +125,7 @@ describe('shared SearchPanel', () => {
     expect(markup).toContain('src="/brand.svg"');
     expect(markup).toContain('EXAMPLE DOCS / EN');
     expect(markup).toContain('No recent searches');
-    expect(markup).toContain('class="search-panel-footer"');
+    expect(markup).not.toContain('class="search-panel-footer"');
     expect(markup).not.toContain('>Clear</button>');
   });
 });

@@ -86,6 +86,8 @@ export function ConfiguredSiteShell<TLocale extends string>({
               label: page.title[locale],
               to: routes.path(locale, [page.slug]),
               ...(page.icon === undefined ? {} : { icon: page.icon }),
+              ...(page.trailingIcon === undefined ? {} : { trailingIcon: page.trailingIcon }),
+              ...(page.external === undefined ? {} : { external: page.external }),
             },
           ],
     ),

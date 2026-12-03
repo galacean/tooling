@@ -1,6 +1,7 @@
 import type { SVGProps } from 'react';
 import {
   RiArrowRightLine,
+  RiArrowRightUpLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiArrowDownSFill,
@@ -42,6 +43,7 @@ const icons = {
   play: RiPlayLine,
   close: RiCloseLine,
   arrow: RiArrowRightLine,
+  external: RiArrowRightUpLine,
   top: RiArrowUpLine,
   source: RiCodeLine,
   refresh: RiRefreshLine,

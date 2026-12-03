@@ -69,6 +69,12 @@ function validateSitePages(value: unknown, locales: string[]): string[] {
     if (page['icon'] !== undefined && typeof page['icon'] !== 'string') {
       issues.push(`pages[${index}].icon must be a string`);
     }
+    if (page['trailingIcon'] !== undefined && typeof page['trailingIcon'] !== 'string') {
+      issues.push(`pages[${index}].trailingIcon must be a string`);
+    }
+    if (page['external'] !== undefined && (typeof page['external'] !== 'string' || page['external'].trim() === '')) {
+      issues.push(`pages[${index}].external must be a non-empty string`);
+    }
     issues.push(...validatePageSEO(page['seo'], locales, `pages[${index}].seo`));
     if (slug !== null) {
       for (const locale of locales) {

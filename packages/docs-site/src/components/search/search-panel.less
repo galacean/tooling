@@ -45,10 +45,10 @@
 }
 
 dialog.search-panel {
-  width: min(720px, calc(100vw - 32px));
+  width: min(896px, calc(100vw - 32px));
   max-width: none;
-  max-height: calc(100dvh - 32px);
-  margin: min(10dvh, 88px) auto auto;
+  max-height: 75dvh;
+  margin: 10dvh auto auto;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--site-border);
@@ -213,12 +213,60 @@ dialog.search-panel .search-history-row > button:last-child {
   border: 1px solid transparent;
   border-radius: 4px;
 }
+.search-panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 14px;
+}
+.search-categories {
+  flex: 0 0 170px;
+  min-width: 0;
+  padding: 12px 12px 14px 24px;
+  border-inline-end: 1px solid var(--site-border);
+}
+.search-categories h3 {
+  margin: 0 0 10px;
+  color: var(--site-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.search-categories button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--site-muted);
+  text-align: start;
+  font-size: 12px;
+}
+.search-categories button span:first-child {
+  overflow-wrap: anywhere;
+}
+.search-categories button span:last-child:not(:first-child) {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.search-categories button:is(:hover, :focus-visible) {
+  background: var(--site-wash);
+  color: var(--site-ink);
+}
+.search-categories button[aria-pressed='true'] {
+  background: var(--site-wash);
+  color: var(--site-green);
+  font-weight: 600;
+}
 dialog.search-panel .search-results {
   flex: 1 1 auto;
   min-height: 0;
-  height: min(48dvh, 420px);
   max-height: none;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 0 14px 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -316,7 +364,7 @@ dialog.search-panel .search-result mark {
 }
 .search-state {
   display: flex;
-  min-height: 240px;
+  min-height: 400px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -354,29 +402,9 @@ dialog.search-panel .search-result mark {
   background: var(--site-wash);
   color: var(--site-ink);
 }
-.search-panel-footer {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 20px;
-  padding: 12px 24px;
-  border-top: 1px solid var(--site-border);
-  color: var(--site-muted);
-  font:
-    10px/1.5 'IBM Plex Mono',
-    monospace;
-}
-.search-panel-footer > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
 @media (max-width: 760px) {
   dialog.search-panel {
-    width: calc(100vw - 24px);
-    margin-top: 24px;
-    max-height: calc(100dvh - 48px);
+    margin-top: 5dvh;
   }
   dialog.search-panel .search-panel-header {
     padding: 20px 18px;
@@ -396,7 +424,6 @@ dialog.search-panel .search-result mark {
     font-size: 16px;
   }
   dialog.search-panel .search-results {
-    height: min(48dvh, 360px);
     padding-inline: 8px;
   }
   dialog.search-panel .search-result {
@@ -407,7 +434,29 @@ dialog.search-panel .search-result mark {
     width: 28px;
     height: 28px;
   }
-  .search-panel-footer {
-    padding: 12px 18px;
+}
+
+@media (max-width: 560px) {
+  .search-panel-body {
+    flex-direction: column;
+  }
+  .search-categories {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    padding: 0 16px 10px;
+    overflow-x: auto;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--site-border);
+  }
+  .search-categories h3 {
+    flex: 0 0 auto;
+    margin: 0 8px 0 0;
+  }
+  .search-categories button {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
   }
 }

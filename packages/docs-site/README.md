@@ -47,6 +47,7 @@ export default function App() {
 `DocsSite` creates its own `BrowserRouter`; mount it outside another router. Import `@galacean/docs-site/index.css` once at the application entry.
 
 - Use `slug: null` for the homepage and give named pages a `title` for each locale. With `bindDocsSitePages`, use the renderer key `/` for the homepage and each named page's slug for its renderer. The homepage also accepts `home` when no page has that slug.
+- Named pages can independently set `trailingIcon: 'external'` to display a trailing menu icon and `external: 'https://example.com/'` to open an external link in a new tab; the original page route remains accessible. `icon` sets the leading icon in the docs page switcher.
 - `manual`: `true` uses the default data directory, `false` disables manuals, and `{ dataURL }` sets a separate directory.
 - `api`: supply `DocsSiteAPIOptions<Locale>` to enable API pages.
 - `dataBaseURL`: the published prefix before `data/`, defaulting to `baseURL`. Select a local or CDN prefix in the application and deploy the generated data there.

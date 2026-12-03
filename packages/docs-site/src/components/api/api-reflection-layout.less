@@ -18,50 +18,180 @@
   min-width: 0;
 }
 .api-overview {
+  display: block;
+  overflow-x: auto;
   padding: 15px 17px;
   border: 1px solid var(--site-border);
   border-radius: 6px;
   background: var(--site-surface);
+  text-align: center;
 }
-.api-overview > strong {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--site-border);
-}
-.api-overview details {
-  margin-top: 11px;
-}
-.api-overview summary {
-  cursor: pointer;
-  color: var(--site-muted);
-  font-size: 11px;
-  font-weight: 650;
-}
-.api-overview summary::marker {
-  color: currentColor;
-}
-.api-overview ul {
-  list-style: none;
-  padding: 10px 0 0 17px;
+.api-overview-tree,
+.api-overview-tree ul,
+.api-overview-tree li {
+  position: relative;
+  padding: 0;
   margin: 0;
-  columns: 2;
-  column-gap: 24px;
+  list-style: none;
 }
-.api-overview li {
-  margin-bottom: 7px;
-  break-inside: avoid;
+.api-overview-tree {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  text-align: center;
 }
-.api-overview a {
+.api-overview-tree ul {
+  display: table;
+  width: 100%;
+}
+.api-overview-tree li {
+  display: table-cell;
+  padding: 8px 0;
+  vertical-align: top;
+}
+.api-overview-tree > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.api-overview-tree li::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  outline: 1px solid var(--site-border);
+  transform: scaleY(0.5);
+  content: '';
+}
+.api-overview-tree li:first-child::before {
+  left: 50%;
+}
+.api-overview-tree li:last-child::before {
+  right: 50%;
+}
+.api-overview-tree ul::before {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 1px;
+  height: 8px;
+  background: var(--site-border);
+  content: '';
+}
+.api-overview-tree > li::before,
+.api-overview-tree > li > .api-overview-root::before {
+  content: none;
+}
+.api-overview-tree details {
+  position: relative;
+  display: table;
+  margin: 0 auto;
+}
+.api-overview-tree summary,
+.api-overview-tree details > ul > li > a,
+.api-overview-root,
+.api-overview-node {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: 5px;
+  background: var(--site-surface);
   color: var(--site-ink);
   font-size: 11px;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
 }
-.api-overview a:hover {
+.api-overview-tree summary {
+  gap: 5px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 550;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.api-overview-tree summary::-webkit-details-marker {
+  display: none;
+}
+.api-overview-tree summary::marker {
+  content: '';
+}
+.api-overview-tree summary::after {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--site-muted);
+  border-radius: 50%;
+  color: var(--site-muted);
+  content: '+';
+  font-size: 10px;
+  line-height: 1;
+}
+.api-overview-tree details[open] > summary::after {
+  content: '-';
+}
+.api-overview-tree details > ul {
+  margin-top: 8px;
+}
+.api-overview-tree details > ul > li {
+  padding: 8px 5px;
+}
+.api-overview-tree details > ul > li > a {
+  position: relative;
+  z-index: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
+  background: var(--site-surface);
+  color: var(--site-ink);
+  font-size: 11px;
+  line-height: 1.4;
+  text-decoration: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+  white-space: nowrap;
+}
+.api-overview-tree details > ul > li > a:hover,
+.api-overview-tree details > summary:hover {
+  background: var(--site-wash);
   color: var(--site-link);
+}
+.api-overview-tree details > summary:hover + ul > li > a,
+.api-overview-tree details > summary:hover + ul > li > details > summary,
+.api-overview-tree details > summary:hover + ul > li > .api-overview-node {
+  background: var(--site-wash);
+}
+.api-overview-tree details > ul > li > a:focus-visible,
+.api-overview-tree summary:focus-visible {
+  outline: 2px solid var(--site-link);
+  outline-offset: 2px;
+}
+.api-overview-root {
+  margin: 8px 0;
+  padding-inline: 14px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.api-overview-top {
+  margin-bottom: 8px !important;
+  transform: scaleY(-1);
+}
+.api-overview-top > li > details {
+  transform: scaleY(-1);
+}
+.api-overview-bottom {
+  margin-top: 8px !important;
 }
 .api-member-groups h2 {
   display: flex;
@@ -81,13 +211,16 @@
 .api-member-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 8px;
   width: 100%;
+  margin-top: 12px;
 }
 .api-member-card {
   scroll-margin-top: 12px;
-  padding: 18px 0 20px;
-  border-top: 1px solid var(--site-border);
+  padding: 16px;
+  border: 1px solid var(--site-border);
+  border-radius: 5px;
+  background: var(--site-surface);
 }
 .api-member-card header {
   display: flex;
@@ -136,8 +269,5 @@
   }
   .api-overview {
     padding: 14px;
-  }
-  .api-overview ul {
-    columns: 1;
   }
 }

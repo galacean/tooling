@@ -45,6 +45,8 @@ export interface SiteShellNavigationItem {
   to: string;
   end?: boolean;
   icon?: IconName;
+  trailingIcon?: IconName;
+  external?: string;
 }
 
 export interface SiteShellProps {
@@ -178,6 +180,8 @@ function SiteShellContent({
         ? []
         : undefined;
   const [search, setSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCategory, setSearchCategory] = useState<'all' | 'manual' | 'api'>('all');
   const [drawer, setDrawer] = useState(false);
   const [documentTitle, setTitle] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -287,8 +291,15 @@ function SiteShellContent({
     return () => window.removeEventListener('keydown', openSearch);
   }, [searchEnabled]);
   const links = navigation.map(item => (
-    <DocsLink key={item.key} to={item.to} end={item.end ?? false}>
+    <DocsLink
+      key={item.key}
+      to={item.external ?? item.to}
+      {...(item.external === undefined
+        ? { end: item.end ?? false }
+        : { target: '_blank', rel: 'noopener noreferrer' })}
+    >
       {item.label}
+      {item.trailingIcon !== undefined && <Icon name={item.trailingIcon} className="site-nav-trailing-icon" />}
     </DocsLink>
   ));
   const brandHref = navigation.find(item => item.key === 'home')?.to ?? '/';
@@ -298,6 +309,8 @@ function SiteShellContent({
     label: item.label,
     href: item.to,
     icon: item.icon ?? (item.key === 'home' ? 'home' : item.key === 'api' ? 'source' : 'book'),
+    ...(item.trailingIcon === undefined ? {} : { trailingIcon: item.trailingIcon }),
+    ...(item.external === undefined ? {} : { external: item.external }),
   }));
   const searchButton = (
     <DocsSearchTrigger
@@ -490,6 +503,10 @@ function SiteShellContent({
               messages={t}
               includeAPI={apiLink !== undefined}
               includeManual={manualLink !== undefined}
+              initialQuery={searchQuery}
+              onQueryChange={setSearchQuery}
+              initialCategory={searchCategory}
+              onCategoryChange={setSearchCategory}
               loadItems={loadSearchItems}
               close={() => setSearch(false)}
             />

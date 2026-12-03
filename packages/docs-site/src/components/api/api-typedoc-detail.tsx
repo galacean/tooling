@@ -25,6 +25,7 @@ export type APITypeDocDetailMessages = APIReflectionDetailMessages &
   definition: string;
   sourceType: string;
   source: string;
+  members: string;
 }
 
 export interface APITypeDocDetailProps<
@@ -193,11 +194,13 @@ export function APITypeDocDetail<
             : { sourceLocale: summary.sourceLocale }),
           originalLabel: t.original,
           noDescription: t.noDescription,
+          membersLabel: t.members,
           members: childrenOf(targetValue).map(child => ({
             name: child.name,
             href:
               context.reflectionHref(child.id) ??
               url,
+            kindLabel: renderKind(child.kind, true),
           })),
         }}
       />

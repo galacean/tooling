@@ -20,6 +20,8 @@ export interface DocsSiteAPIOptions<TLocale extends string = string> {
 export type DocsSitePageDeclaration<TLocale extends string = string, TIcon extends string = IconName> =
   ({ slug: null } | { slug: string; title: Readonly<Record<TLocale, string>> }) & {
     icon?: TIcon;
+    trailingIcon?: TIcon;
+    external?: string;
     seo?: { description?: Readonly<Partial<Record<TLocale, string>>> };
   };
 

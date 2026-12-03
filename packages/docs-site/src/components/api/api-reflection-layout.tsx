@@ -12,7 +12,7 @@ export interface APIReflectionMember {
   kindLabel: ReactNode;
   optional?: boolean;
   headerContent?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 export interface APIReflectionGroup {
@@ -24,7 +24,37 @@ export interface APIReflectionGroup {
 export interface APIReflectionSectionsProps {
   overviewLabel: string;
   reflectionLabel: ReactNode;
+  relations?: APIReflectionRelation[];
+  overviewGroups?: APIReflectionGroup[];
   groups: APIReflectionGroup[];
+}
+
+export interface APIReflectionRelation {
+  id: string;
+  label: ReactNode;
+  types: APIReflectionRelationType[];
+}
+
+export interface APIReflectionRelationType {
+  content: ReactNode;
+  inheritedGroups?: APIReflectionGroup[];
+}
+
+function APIOverviewBranch({
+  label,
+  children,
+  defaultOpen = false,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  return (
+    <details open={defaultOpen}>
+      <summary>{label}</summary>
+      <ul>{children}</ul>
+    </details>
+  );
 }
 
 export function APIReflectionLayout({ children }: APIReflectionLayoutProps) {
@@ -38,8 +68,11 @@ export function APIReflectionLayout({ children }: APIReflectionLayoutProps) {
 export function APIReflectionSections({
   overviewLabel,
   reflectionLabel,
+  relations = [],
+  overviewGroups,
   groups,
 }: APIReflectionSectionsProps) {
+  const directoryGroups = overviewGroups ?? groups;
   const memberCount = groups.reduce(
     (count, group) => count + group.members.length,
     0,
@@ -49,21 +82,64 @@ export function APIReflectionSections({
     <>
       <h3 id="api-overview">{overviewLabel}</h3>
       <div className="api-overview">
-        <strong>{reflectionLabel}</strong>
-        {groups.map(group => (
-          <details key={group.id} open>
-            <summary>{group.label}</summary>
-            <ul>
-              {group.members.map(member => (
-                <li key={member.id}>
-                  <Link to={member.href}>
-                    {member.kindLabel} {member.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ))}
+        <ul className="api-overview-tree">
+          <li>
+            {relations.length > 0 && (
+              <ul className="api-overview-top">
+                {relations.map(relation => (
+                  <li key={relation.id}>
+                    <APIOverviewBranch label={relation.label} defaultOpen>
+                      {relation.types.map((type, index) => (
+                        <li key={index}>
+                          {type.inheritedGroups !== undefined &&
+                          type.inheritedGroups.length > 0 ? (
+                            <APIOverviewBranch label={type.content}>
+                              {type.inheritedGroups.map(group => (
+                                <li key={group.id}>
+                                  <APIOverviewBranch label={group.label}>
+                                    {group.members.map(member => (
+                                      <li key={member.id}>
+                                        <Link to={member.href}>
+                                          {member.kindLabel} {member.name}
+                                        </Link>
+                                      </li>
+                                    ))}
+                                  </APIOverviewBranch>
+                                </li>
+                              ))}
+                            </APIOverviewBranch>
+                          ) : (
+                            <span className="api-overview-node">
+                              {type.content}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </APIOverviewBranch>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <strong className="api-overview-root">{reflectionLabel}</strong>
+            {directoryGroups.length > 0 && (
+              <ul className="api-overview-bottom">
+                {directoryGroups.map(group => (
+                  <li key={group.id}>
+                    <APIOverviewBranch label={group.label}>
+                      {group.members.map(member => (
+                        <li key={member.id}>
+                          <Link to={member.href}>
+                            {member.kindLabel} {member.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </APIOverviewBranch>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        </ul>
       </div>
       {memberCount > 0 && <hr className="api-divider" />}
       {groups.length > 0 && (

@@ -5,6 +5,26 @@ import path from 'node:path';
 import { test } from 'vitest';
 import { loadDocsProjectConfig } from '@galacean/docs-tools';
 
+void test('resolves custom search sources inside the repository and validates localized categories', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'docs-search-config-'));
+
+  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const writeConfig = (search: unknown) => writeFile(path.join(root, 'docs.config.json'), JSON.stringify({
+    sourceLocale: 'en', locales: ['en', 'zh-CN'], search,
+  }));
+  const category = { key: 'examples', title: { en: 'Examples', 'zh-cn': '示例' } };
+
+  await writeConfig({ categories: [category], sources: ['content/search.json'] });
+  const config = await loadDocsProjectConfig('docs.config.json', root);
+
+  assert.deepEqual(config.search?.sources, [path.join(config.repositoryRoot, 'content/search.json')]);
+  assert.deepEqual(config.search?.categories?.[0]?.title, { en: 'Examples', 'zh-CN': '示例' });
+  for (const search of [{ categories: [{ ...category, key: 'manual' }] }, { categories: [{ ...category, title: { en: 'Examples' } }] }, { sources: [null] }, { sources: ['../escape.json'] }]) {
+    await writeConfig(search);
+    await assert.rejects(loadDocsProjectConfig('docs.config.json', root), /search|Search/u);
+  }
+});
+
 void test('preserves optional data environment prefixes', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'docs-data-environments-'));
 
@@ -18,6 +38,30 @@ void test('preserves optional data environment prefixes', async t => {
     assert.deepEqual(config.dataBaseURLs, dataBaseURLs);
   }
 
+});
+
+void test('normalizes collection section locale keys and rejects incomplete labels', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'docs-collection-sections-'));
+
+  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const filename = path.join(root, 'docs.config.json');
+  const writeConfig = (section: unknown) => writeFile(filename, JSON.stringify({
+    sourceLocale: 'en', locales: ['en', 'zh-CN'],
+    manual: { dataDirectory: 'data/manual', collections: [{ key: 'guides', section,
+      source: { type: 'local', directory: 'content', locale: 'en' },
+    }] },
+  }));
+
+  await writeConfig({ en: 'User documentation', 'zh-cn': '用户文档' });
+  const config = await loadDocsProjectConfig('docs.config.json', root);
+
+  assert.deepEqual(config.manuals?.[0]?.section, { en: 'User documentation', 'zh-CN': '用户文档' });
+  for (const section of ['Guides', {}, { en: 'Guides' }, { en: 'Guides', 'zh-CN': ' ' }, { en: 'Guides', 'zh-CN': '指南', ja: 'ガイド' }]) {
+    await writeConfig(section);
+    await assert.rejects(loadDocsProjectConfig('docs.config.json', root), /section must declare a non-empty string/u);
+  }
+  await writeConfig({ en: 'Guides', 'zh-cn': '指南', 'zh-CN': '指南' });
+  await assert.rejects(loadDocsProjectConfig('docs.config.json', root), /Duplicate normalized locale map key/u);
 });
 
 void test('rejects empty locales and conflicting page routes', async t => {

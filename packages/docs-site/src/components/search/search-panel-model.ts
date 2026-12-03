@@ -1,50 +1,26 @@
-import type { SearchResult } from '../../search';
+import type { SearchCategory, SearchResult } from '../../search';
 
-export type SearchCategory = 'manual' | 'api';
-export type SearchCategorySelection = 'all' | SearchCategory;
-
-export function filterSearchItems(
-  items: SearchResult[],
-  includeAPI: boolean,
+export function builtInSearchCategories(
+  messages: { manual: string; api: string },
   includeManual: boolean,
-): SearchResult[] {
-  if (includeAPI && includeManual) {
-    return items;
+  includeAPI: boolean,
+): SearchCategory[] {
+  const categories: SearchCategory[] = [];
+
+  if (includeManual) {
+    categories.push({ key: 'manual', label: messages.manual, icon: 'book' });
+  }
+  if (includeAPI) {
+    categories.push({ key: 'api', label: messages.api, icon: 'source' });
   }
 
-  return items.filter(
-    item => item.category === 'api' ? includeAPI : includeManual,
-  );
+  return categories;
 }
 
-export function getSearchCategories(
-  includeAPI: boolean,
-  includeManual: boolean,
-): SearchCategory[] {
-  return (['manual', 'api'] as const).filter(
-    category => category === 'manual' ? includeManual : includeAPI,
-  );
-}
+export function groupSearchItems(items: SearchResult[], categories: readonly SearchCategory[]): Map<string, SearchResult[]> {
+  const groups = new Map(categories.map(category => [category.key, [] as SearchResult[]]));
 
-export function getVisibleSearchCategories(
-  selectedCategory: SearchCategorySelection,
-  categories: SearchCategory[],
-): SearchCategory[] {
-  if (
-    selectedCategory === 'all' ||
-    !categories.includes(selectedCategory)
-  ) {
-    return categories;
-  }
+  for (const item of items) { groups.get(item.category)?.push(item); }
 
-  return categories.filter(category => category === selectedCategory);
-}
-
-export function groupSearchItems(
-  items: SearchResult[],
-): Record<SearchCategory, SearchResult[]> {
-  return {
-    manual: items.filter(item => item.category === 'manual'),
-    api: items.filter(item => item.category === 'api'),
-  };
+  return groups;
 }

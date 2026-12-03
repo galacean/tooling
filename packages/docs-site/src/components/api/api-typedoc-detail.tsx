@@ -1,3 +1,6 @@
+import { getCommonMessages } from '../../i18n/messages';
+import { useDocsI18n } from '../../providers/i18n';
+import type { CommonSiteMessageKey } from '../../i18n/messages';
 import type { JSONOutput } from 'typedoc';
 import type { Key, ReactNode } from 'react';
 import {
@@ -37,8 +40,6 @@ export interface APITypeDocDetailProps<
   context: APITypeDocContext<TProject, TReflection, TLocale>;
   showInherited: boolean;
   messages: APITypeDocDetailMessages;
-  isLocale: (value: unknown) => value is TLocale;
-  getLocaleLabel: (locale: string) => string;
   getGroupLabel: (kind: number) => string;
   getRepositoryFileURL: ((revision: string, filePath?: string) => string) | undefined;
 }
@@ -52,11 +53,10 @@ export function APITypeDocDetail<
   context,
   showInherited,
   messages: t,
-  isLocale,
-  getLocaleLabel,
   getGroupLabel,
   getRepositoryFileURL,
 }: APITypeDocDetailProps<TProject, TReflection, TLocale>) {
+  const i18n = useDocsI18n();
   const reflectionRecord = reflection as unknown as Record<string, unknown>;
   const reflectionFlags = reflectionRecord['flags'];
 
@@ -88,14 +88,13 @@ export function APITypeDocDetail<
 
   function renderComment (
     target: TReflection,
-    options?: { field?: string; empty?: boolean },
+    options?: { field?: string; empty?: boolean; inlineCode?: boolean },
   ): ReactNode {
     const targetValue = target as unknown as JSONOutput.SomeReflection;
     const field = options?.field ?? 'summary';
     const content = getAPICommentContent<
-      TLocale,
       JSONOutput.CommentDisplayPart
-    >(targetValue, field, isLocale);
+    >(targetValue, field);
     const text = content?.parts
       .map(part => {
         const url = resolveAPICommentLink(part, context, getRepositoryFileURL);
@@ -108,10 +107,9 @@ export function APITypeDocDetail<
       <APIComment
         text={text}
         locale={context.locale}
-        sourceLocale={content?.sourceLocale}
-        getLocaleLabel={getLocaleLabel}
         messages={t}
         empty={options?.empty ?? false}
+        inlineCode={options?.inlineCode ?? false}
         resolveLink={url =>
           resolveAPIMarkdownLink(url, target, context, getRepositoryFileURL)
         }
@@ -158,17 +156,15 @@ export function APITypeDocDetail<
     const signatures =
       signaturesOf<JSONOutput.SignatureReflection>(targetValue);
     const summary =
-      getAPICommentContent<TLocale, JSONOutput.CommentDisplayPart>(
+      getAPICommentContent<JSONOutput.CommentDisplayPart>(
         targetValue,
         'summary',
-        isLocale,
       ) ??
       (signatures[0] === undefined
         ? undefined
-        : getAPICommentContent<TLocale, JSONOutput.CommentDisplayPart>(
+        : getAPICommentContent<JSONOutput.CommentDisplayPart>(
           signatures[0],
           'summary',
-          isLocale,
         ));
 
     return (
@@ -183,16 +179,11 @@ export function APITypeDocDetail<
           name: targetValue.name,
           href: url,
           definitionLabel: t.definition,
-          locale: context.locale,
           signatures: signatures.map(signature => formatSignature(signature)),
           ...('type' in targetValue && targetValue.type !== undefined
             ? { type: formatType(targetValue.type) }
             : {}),
           summary: summary?.parts.map(part => part.text).join('') ?? '',
-          ...(summary?.sourceLocale === undefined
-            ? {}
-            : { sourceLocale: summary.sourceLocale }),
-          originalLabel: t.original,
           noDescription: t.noDescription,
           membersLabel: t.members,
           members: childrenOf(targetValue).map(child => ({
@@ -236,6 +227,8 @@ export function APITypeDocDetail<
         implements: t.implements,
         generics: t.generics,
         deprecated: '@deprecated',
+        defaultValue: t.defaultValue,
+        example: t.example,
       }}
       getGroupLabel={getGroupLabel}
       renderKind={renderKind}
@@ -243,6 +236,12 @@ export function APITypeDocDetail<
       renderComment={renderComment}
       renderType={renderType}
       renderTokens={renderTokens}
+      getFlagLabel={flag => {
+        const key = flag.replace(/^is/u, '').toLowerCase();
+        const labels = getCommonMessages(context.locale, i18n);
+
+        return key in labels ? labels[key as CommonSiteMessageKey] : key;
+      }}
       isExternalInherited={member =>
         isExternalInherited(member, context.index)
       }

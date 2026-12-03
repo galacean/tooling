@@ -1,10 +1,18 @@
 import type { DocsRoutePaths, DocsDataBaseURLs, DocsI18nOptions, DocsSitePageDeclaration } from '@galacean/docs-site';
 import type { APIVersionManifest } from '../api/versions';
+import type { SearchCategoryDeclaration } from '@galacean/docs-site';
+
+export interface SearchBuildConfig {
+  categories?: SearchCategoryDeclaration<string, string>[];
+  /** JSON arrays of SearchRecord, with one record per destination locale. */
+  sources?: string[];
+}
 
 export type SitePageConfig = DocsSitePageDeclaration<string, string>;
 
 /** Serializable project declaration; filesystem paths are relative to the repository or package. */
 export interface DocsProjectConfigInput {
+  search?: SearchBuildConfig;
   i18n?: DocsI18nOptions;
   routePaths?: DocsRoutePaths;
   sourceLocale: string;
@@ -23,6 +31,7 @@ export interface DocsProjectConfigInput {
   };
   manual?: { dataDirectory: string; collections?: ManualCollectionConfig[] };
   translationDirectory?: string;
+  distDirectory?: string;
   dataBaseUrls?: DocsDataBaseURLs;
 }
 
@@ -42,6 +51,8 @@ export interface APIPackageConfig {
 
 export interface ManualCollectionConfig {
   key: string;
+  /** Localized sidebar section heading; source document groups remain unchanged. */
+  section?: Record<string, string>;
   routePrefix?: string;
   source:
     | { type: 'local'; directory: string; locale: string }
@@ -70,6 +81,7 @@ export interface ManualCollectionConfig {
 }
 
 export interface ResolvedDocsBuildConfig {
+  search?: SearchBuildConfig;
   repositoryRoot: string;
   configPath: string;
   i18n?: DocsI18nOptions;
@@ -83,6 +95,7 @@ export interface ResolvedDocsBuildConfig {
   manualDirectory: string;
   manualConfigured?: boolean;
   translationDirectory?: string;
+  distDirectory?: string;
   apiTranslationDirectory?: string;
   translationCacheDirectory?: string;
   dataBaseURLs?: DocsDataBaseURLs;

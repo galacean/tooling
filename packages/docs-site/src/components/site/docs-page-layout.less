@@ -1,0 +1,102 @@
+.docs-page-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--site-doc-sidebar-width) minmax(0, 1fr);
+  height: calc(100dvh - 52px);
+  margin-top: 52px;
+  overflow: hidden;
+  font-family: var(--site-doc-font-family);
+  transition: grid-template-columns 0.2s ease;
+}
+.docs-page-layout.is-sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.docs-page-layout.is-sidebar-collapsed .docs-page-sidebar {
+  visibility: hidden;
+  border-inline-end: 0;
+}
+.docs-page-sidebar {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding-top: 48px;
+  border-inline-end: 1px solid var(--site-border);
+  background: var(--site-surface);
+}
+.docs-page-sidebar-label {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  height: 33px;
+  margin: 6px 0 4px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.docs-page-sidebar-label svg {
+  width: 14px;
+  height: 14px;
+}
+.docs-page-sidebar nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-bottom: 24px;
+}
+.docs-sidebar-collapse-region--page {
+  inset-inline-start: calc(var(--site-doc-sidebar-width) - 4px);
+}
+.docs-page-layout.is-sidebar-collapsed .docs-sidebar-collapse-region--page {
+  inset-inline-start: 0;
+}
+.docs-page-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+.docs-page-mobile-toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .docs-page-layout,
+  .docs-page-layout.is-sidebar-collapsed {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 68px);
+    margin-top: 0;
+  }
+  .docs-page-sidebar-label,
+  .docs-sidebar-collapse-region--page,
+  .docs-page-mobile-toggle[aria-expanded='false'] + nav {
+    display: none;
+  }
+  .docs-page-sidebar {
+    flex: 0 0 auto;
+    max-height: 50%;
+    padding: 14px 6%;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--site-border);
+  }
+  .docs-page-layout.is-sidebar-collapsed .docs-page-sidebar {
+    visibility: visible;
+  }
+  .docs-page-mobile-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+  }
+  .docs-page-sidebar nav {
+    padding: 12px 0 0;
+  }
+  .docs-page-body {
+    flex: 1;
+  }
+}

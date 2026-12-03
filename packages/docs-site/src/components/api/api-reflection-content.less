@@ -44,17 +44,17 @@
 .api-description-row dd .api-source {
   float: right;
 }
-.api-signature-panel {
+.api-detail-panel {
   margin: 2px 0 8px;
   overflow: hidden;
   border: 1px solid var(--site-border);
   border-radius: 5px;
   background: var(--site-surface);
 }
-.api-signature-panel .api-descriptions {
+.api-detail-panel .api-descriptions {
   margin: 0;
 }
-.api-signature-panel .api-description-row:first-child {
+.api-detail-panel .api-description-row--signature {
   display: block;
   padding: 0;
   border-bottom: 1px solid var(--site-border);
@@ -62,27 +62,21 @@
   background: var(--site-code-background);
   color: var(--site-code-foreground);
 }
-.api-signature-panel .api-description-row:first-child dt {
+.api-detail-panel .api-description-row--signature dt {
   padding: 13px 17px 0;
   color: var(--site-code-muted);
   font-size: 9px;
 }
-.api-signature-panel .api-description-row:first-child dd {
+.api-detail-panel .api-description-row--signature dd {
   padding: 10px 17px 18px;
   color: var(--site-code-foreground);
 }
-.api-signature-panel .api-description-row:not(:first-child) {
+.api-detail-panel .api-description-row:not(.api-description-row--signature) {
   padding-inline: 17px;
 }
 .api-comment {
   color: var(--site-ink);
   font-weight: 400;
-}
-.api-original-locale {
-  display: inline-block;
-  color: var(--site-muted);
-  font-size: 11px;
-  margin-bottom: 8px;
 }
 .api-no-description {
   color: var(--site-muted);
@@ -95,4 +89,21 @@
     gap: 10px;
     padding: 9px 12px;
   }
+}
+
+.api-description-row dt > code {
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.api-description-row dd .markdown-content > :last-child {
+  margin-bottom: 0;
+}
+.api-description-row dd .markdown-content > :first-child {
+  margin-top: 0;
+}
+.api-default-value {
+  font: var(--site-doc-code-size) var(--site-code-font-family, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

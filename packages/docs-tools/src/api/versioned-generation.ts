@@ -376,19 +376,30 @@ export async function generateVersionedAPIDocumentation(
         parseAPIManifest(await readJSON(stagedManifestPath)),
         versions,
       );
-      const stagedFiles = await listFiles(stagedAPIDirectory);
-      const immutableFiles = stagedFiles.filter(filename => filename !== 'manifest.json');
-      const snapshots = immutableFiles.filter(filename =>
-        filename.startsWith('snapshots' + path.sep),
-      );
-      const wrappers = immutableFiles.filter(filename => !snapshots.includes(filename));
+      const snapshots = await listFiles(path.join(stagedAPIDirectory, 'snapshots'), 'snapshots');
 
-      for (const relativePath of [...snapshots, ...wrappers]) {
+      for (const relativePath of snapshots) {
+        const targetPath = path.join(config.apiDirectory, relativePath);
+
+        await assertNoSymlinkPath(config.repositoryRoot, targetPath);
+        await publishImmutableFile(path.join(stagedAPIDirectory, relativePath), targetPath);
+      }
+      const wrappers = packageKeys.flatMap(key =>
+        config.locales.map(locale => path.join(key, selectedVersion, `${locale}.api.json`)),
+      );
+
+      for (const relativePath of wrappers) {
         const stagedPath = path.join(stagedAPIDirectory, relativePath);
         const targetPath = path.join(config.apiDirectory, relativePath);
 
         await assertNoSymlinkPath(config.repositoryRoot, targetPath);
-        await publishImmutableFile(stagedPath, targetPath);
+        // Content-addressed snapshots are immutable; version wrappers select a
+        // snapshot and must advance when an explicitly forced rebuild changes it.
+        if (options.force === true) {
+          await writeAtomic(targetPath, await readFile(stagedPath, 'utf8'));
+        } else {
+          await publishImmutableFile(stagedPath, targetPath);
+        }
       }
       const manifestPath = path.join(config.apiDirectory, 'manifest.json');
 

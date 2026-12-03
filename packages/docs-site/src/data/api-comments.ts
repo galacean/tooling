@@ -2,11 +2,9 @@ import type { ReflectionIndex } from './api-reflection-index';
 import { isRecord } from './typedoc-project';
 
 export interface APICommentContent<
-  TLocale extends string,
   TPart extends { text: string },
 > {
   parts: TPart[];
-  sourceLocale?: TLocale;
 }
 
 export interface APICommentPartLike {
@@ -29,13 +27,11 @@ export interface APICommentContext<
 }
 
 export function getAPICommentContent<
-  TLocale extends string,
   TPart extends { text: string },
 >(
   reflection: object,
   field: string,
-  isLocale: (value: unknown) => value is TLocale,
-): APICommentContent<TLocale, TPart> | undefined {
+): APICommentContent<TPart> | undefined {
   const comment = isRecord(reflection) ? reflection['comment'] : undefined;
   const blockIndex = Number(field.slice(field.lastIndexOf(':') + 1));
   const commentRecord = isRecord(comment) ? comment : undefined;
@@ -47,7 +43,6 @@ export function getAPICommentContent<
   const valueRecord = isRecord(value) ? value : undefined;
   const parts =
     field === 'summary' ? commentRecord?.['summary'] : valueRecord?.['content'];
-  const sourceLocale = valueRecord?.['sourceLocale'];
 
   if (!Array.isArray(parts) || parts.length === 0) {
     return undefined;
@@ -55,7 +50,6 @@ export function getAPICommentContent<
 
   return {
     parts: parts as TPart[],
-    ...(isLocale(sourceLocale) ? { sourceLocale } : {}),
   };
 }
 

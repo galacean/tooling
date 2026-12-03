@@ -165,6 +165,37 @@ describe('shared MarkdownContent', () => {
     }
   });
 
+  it.each(['markdown', 'html'].flatMap(format => [
+    { language: 'javascript', source: 'const player = new Player();' },
+    { language: 'java', source: 'public class Player {}' },
+    { language: 'objectivec', source: '@interface Player : NSObject\n@end' },
+    { language: 'vue', source: '<template><div>Player</div></template>' },
+  ].map(sample => ({ format, ...sample }))))('highlights $format $language SDK examples', ({ format, language, source }) => {
+    const { container, unmount } = render(
+      <MemoryRouter>
+        {format === 'markdown' ? (
+          <MarkdownContent text={`\`\`\`${language}\n${source}\n\`\`\``} />
+        ) : (
+          <HTMLDocumentContent html={
+            `<pre class="ne-codeblock language-${language}"><code>` +
+            source.replaceAll('<', '&lt;').replaceAll('>', '&gt;') +
+            '</code></pre>'
+          } />
+        )}
+      </MemoryRouter>,
+    );
+
+    try {
+      const code = container.querySelector('pre code');
+
+      expect(code?.textContent?.trim()).toBe(source);
+      expect(code?.querySelector('[class^="hljs-"]')).not.toBeNull();
+      expect(code?.classList.contains('language-plaintext')).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
   it('opens Markdown and Yuque HTML images in a navigable viewer', async () => {
     const { container } = render(
       createElement(

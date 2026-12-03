@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { CommonSiteMessages } from '../../i18n/messages';
-import { getLocaleDefinition } from '../../i18n/registry';
 import type { DocsNavigation } from '../../routing/navigation';
 import type { APITarget } from '../../routing/targets';
 import type { APISource } from '../../data/api-source';
@@ -10,7 +9,8 @@ import { APIReferencePage } from './api-reference-page';
 import type { APISelection } from '../../data/api-selection';
 import { APITypeDocDetail } from './api-typedoc-detail';
 import type { APITypeDocContext } from './api-typedoc-detail';
-import { APIKindLabel, apiKindGroup } from './api-kind-label';
+import { APIKindLabel } from './api-kind-label';
+import { apiKindGroup } from './api-reflection-kinds';
 import { APIPackageReadme } from './api-package-readme';
 
 export interface APIProps {
@@ -19,7 +19,6 @@ export interface APIProps {
   selection?: APISelection | undefined;
   locale?: string;
   messages?: Partial<CommonSiteMessages>;
-  localeLabels?: Readonly<Record<string, string>>;
   navigation?: DocsNavigation;
   onPackageChange?: (key: string) => void;
   onVersionChange?: (version: string) => void;
@@ -32,7 +31,6 @@ export function API({
   locale: language,
   messages,
   navigation,
-  localeLabels,
   onPackageChange,
   onVersionChange,
 }: APIProps) {
@@ -117,8 +115,6 @@ export function API({
             context={context}
             showInherited={showInherited}
             messages={{ ...t, deprecated: '@deprecated' }}
-            isLocale={source.isLocale}
-            getLocaleLabel={value => localeLabels?.[value] ?? getLocaleDefinition(value).label}
             getGroupLabel={groupLabel}
             getRepositoryFileURL={getRepositoryFileURL}
           />

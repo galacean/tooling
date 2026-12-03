@@ -91,6 +91,7 @@ export async function resolveDocsBuildConfig(
     root,
     input.translationDirectory ?? 'tmp/docs-tools',
   );
+  const distDirectory = input.distDirectory === undefined ? undefined : path.resolve(root, input.distDirectory);
   const apiTranslationDirectory = path.join(
     translationDirectory,
     'api-translation',
@@ -102,6 +103,7 @@ export async function resolveDocsBuildConfig(
 
   if (
     !isWithin(root, dataDirectory) ||
+    (distDirectory !== undefined && !isWithin(root, distDirectory)) ||
     (input.api !== undefined && !isWithin(root, apiDirectory)) ||
     (input.manual !== undefined && !isWithin(root, manualDirectory)) ||
     !isWithin(root, translationDirectory) ||
@@ -130,6 +132,15 @@ export async function resolveDocsBuildConfig(
     }
   }
   let manuals: ManualCollectionConfig[] | undefined;
+  const searchSources: string[] = [];
+
+  for (const source of input.search?.sources ?? []) {
+    const filename = path.resolve(root, source);
+
+    if (!isWithin(root, filename)) { throw new Error(`Search source must stay inside the repository: ${source}`); }
+    await assertNoSymlinkPath(root, filename);
+    searchSources.push(filename);
+  }
 
   if (manualCollectionsInput !== undefined) {
     manuals = [];
@@ -155,6 +166,7 @@ export async function resolveDocsBuildConfig(
   }
 
   return {
+    ...(input.search === undefined ? {} : { search: { ...input.search, sources: searchSources } }),
     repositoryRoot: root,
     configPath: filename,
     sourceLocale: input.sourceLocale,
@@ -168,6 +180,7 @@ export async function resolveDocsBuildConfig(
     manualDirectory,
     manualConfigured: input.manual !== undefined,
     translationDirectory,
+    ...(distDirectory === undefined ? {} : { distDirectory }),
     apiTranslationDirectory,
     translationCacheDirectory,
     ...(input.dataBaseUrls === undefined ? {} : { dataBaseURLs: input.dataBaseUrls }),

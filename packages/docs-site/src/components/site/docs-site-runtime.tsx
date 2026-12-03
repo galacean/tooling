@@ -108,7 +108,6 @@ export function DocsSite<TLocale extends string>({ config, pages }: DocsSiteProp
                           locales={locales}
                           locale={locale}
                           messages={resolvedConfig.messages(locale)}
-                          localeLabels={resolvedConfig.localeLabels}
                           api={api}
                         />
                       }

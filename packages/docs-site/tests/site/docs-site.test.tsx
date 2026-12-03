@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Link, useLocation } from 'react-router-dom';
-import { commonMessages, DocsSite } from '@galacean/docs-site';
+import { commonMessages, DocsPageLayout, DocsSite } from '@galacean/docs-site';
 import type {
   DocsRoutePaths,
   DocsSitePage,
@@ -95,6 +95,55 @@ afterEach(() => {
 });
 
 describe('DocsSite routing', () => {
+  it('uses the documentation shell for custom workspaces and synchronizes sidebar collapse', async () => {
+    window.history.replaceState({}, '', '/en/workspace/');
+    renderSite('/', '/', false, undefined, [{
+      slug: 'workspace', title: { en: 'Workspace', 'zh-CN': '工作区' }, layout: 'document',
+      render: () => (
+        <DocsPageLayout title="Basic example" sidebarLabel="Examples" sidebar={<Link to="/en/workspace/?sample=basic">Basic</Link>}>
+          <p>Example workspace</p>
+        </DocsPageLayout>
+      ),
+    }]);
+
+    await screen.findByText('Example workspace');
+    expect(document.querySelector('.document-shell .docs-shell-title')?.textContent).toBe('Basic example');
+    expect(document.querySelector('.site-header')).toBeNull();
+    expect(document.querySelector('.site-footer')).toBeNull();
+    expect(document.querySelector('.docs-page-switcher-current')?.textContent).toBe('Workspace');
+
+    const directory = screen.getByRole('button', { name: 'Examples' });
+    const sampleLink = screen.getByRole('link', { name: 'Basic' });
+
+    fireEvent.click(directory);
+    expect(directory.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(sampleLink);
+    expect(directory.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse directory' }));
+    expect(document.querySelector('.document-shell.is-sidebar-collapsed')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand directory' }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand directory' }));
+    expect(document.querySelector('.document-shell.is-sidebar-collapsed')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch page' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Home' }));
+    expect(await screen.findByText('home:zh-CN')).toBeDefined();
+    expect(document.querySelector('.site-header')).not.toBeNull();
+  });
+
+  it('omits the default footer when a custom page owns its footer', async () => {
+    window.history.replaceState({}, '', '/en/branded/');
+    renderSite('/', '/', false, undefined, [{
+      slug: 'branded', title: { en: 'Branded', 'zh-CN': '品牌页' }, footer: false,
+      render: () => <footer>Product footer</footer>,
+    }]);
+
+    expect(await screen.findByText('Product footer')).toBeDefined();
+    expect(document.querySelectorAll('footer')).toHaveLength(1);
+    expect(document.querySelector('.site-footer')).toBeNull();
+  });
+
   it('uses locale and theme defaults when only search history is configured', async () => {
     const values = new Map([
       ['locale', 'en'],

@@ -10,6 +10,7 @@ import type { JSONOutput } from 'typedoc';
 import ts from 'typescript';
 import type { APIPackageConfig, ResolvedDocsBuildConfig } from '../config/types';
 import { readJSON } from './read-json';
+import { canonicalizePackageReferences } from './package-ownership';
 import type { APIDocumentationPackage } from './assemble';
 import { contentHash } from './translations';
 import { parseVersion } from './versions';
@@ -119,9 +120,19 @@ export function collectPublicExports(
               ? checker.getAliasedSymbol(symbol)
               : symbol;
 
-          return !target
+          // Each package documents the declarations it owns. Barrel exports of
+          // dependency APIs are linked to the owning package, not copied into
+          // this package's navigation, search, or static route inventory.
+          const owned = target.declarations?.some(declaration => {
+            const relative = path.relative(packageConfig.directory, declaration.getSourceFile().fileName);
+
+            return relative !== '..' && !relative.startsWith(`..${path.sep}`) &&
+              !path.isAbsolute(relative) && !relative.split(path.sep).includes('node_modules');
+          }) === true;
+
+          return owned && !target
             .getJsDocTags(checker)
-            .some(tag => tag.name === 'internal');
+            .some(tag => ['internal', 'hidden', 'ignore'].includes(tag.name));
         })
         .map(symbol => symbol.name)
         .sort();
@@ -823,6 +834,31 @@ function versionedPackageConfig(
   };
 }
 
+async function assembleVersion(
+  config: ResolvedDocsBuildConfig,
+  commit: string,
+  project: JSONOutput.ProjectReflection,
+  generatedPackages: APIDocumentationPackage[],
+  dependencies: APIGenerationDependencies,
+): Promise<Awaited<ReturnType<APIVersionBuilder>>> {
+  const publicProject = externalizeTypeDocDependencies(
+    canonicalizePackageReferences(project, generatedPackages),
+    generatedPackages,
+    config.sourceLocale,
+    config.i18n,
+  );
+
+  return {
+    metadata: {
+      commit,
+      generatorVersion: await dependencies.generatorVersion(),
+      sourceHash: contentHash(publicProject),
+      packages: generatedPackages,
+    },
+    project: metadataProject(publicProject),
+  };
+}
+
 async function buildVersionAtTag(
   config: ResolvedDocsBuildConfig,
   version: string,
@@ -907,22 +943,8 @@ async function buildVersionAtTag(
       ),
       project,
     );
-    const publicProject = externalizeTypeDocDependencies(
-      project,
-      generatedPackages,
-      config.sourceLocale,
-      config.i18n,
-    );
 
-    return {
-      metadata: {
-        commit,
-        generatorVersion: await dependencies.generatorVersion(),
-        sourceHash: contentHash(publicProject),
-        packages: generatedPackages,
-      },
-      project: metadataProject(publicProject),
-    };
+    return await assembleVersion(buildConfig, commit, project, generatedPackages, dependencies);
   } finally {
     await rm(checkoutRoot, { recursive: true, force: true });
   }
@@ -962,22 +984,8 @@ async function buildVersionAtCurrent(
     packageManifests,
     project,
   );
-  const publicProject = externalizeTypeDocDependencies(
-    project,
-    generatedPackages,
-    config.sourceLocale,
-    config.i18n,
-  );
 
-  return {
-    metadata: {
-      commit,
-      generatorVersion: await dependencies.generatorVersion(),
-      sourceHash: contentHash(publicProject),
-      packages: generatedPackages,
-    },
-    project: metadataProject(publicProject),
-  };
+  return assembleVersion(config, commit, project, generatedPackages, dependencies);
 }
 
 const defaultDependencies: APIGenerationDependencies = {

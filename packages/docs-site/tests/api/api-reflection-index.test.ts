@@ -88,3 +88,28 @@ describe('shared API reflection index', () => {
     }
   });
 });
+
+it('treats members inherited from another documented package as external to the current package', () => {
+  const project = {
+    id: 1, name: 'Root', variant: 'project', children: [
+      { id: 2, name: 'Base', variant: 'declaration', children: [
+        { id: 3, name: 'run', variant: 'declaration' },
+      ] },
+      { id: 4, name: 'Player', variant: 'declaration', children: [
+        { id: 5, name: 'run', variant: 'declaration', inheritedFrom: { target: 3 } },
+      ] },
+    ],
+  };
+  const packages = [
+    { key: 'core', name: 'core', entries: [{ key: 'root', symbols: [{ name: 'Base', id: 2, kind: 128 }] }] },
+    { key: 'player', name: 'player', entries: [{ key: 'root', symbols: [{ name: 'Player', id: 4, kind: 128 }] }] },
+  ];
+  const index = buildReflectionIndex(project, packages);
+
+  expect(isExternalInherited(index.byId.get(5)!, index)).toBe(true);
+  const samePackage = buildReflectionIndex(project, [{ ...packages[0]!, entries: [{ key: 'root', symbols: [
+    ...packages[0]!.entries[0]!.symbols, ...packages[1]!.entries[0]!.symbols,
+  ] }] }]);
+
+  expect(isExternalInherited(samePackage.byId.get(5)!, samePackage)).toBe(false);
+});

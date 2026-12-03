@@ -4,7 +4,7 @@ import { isSafePathSegment } from '../path-validation';
 
 export type ManualNavigationItem = Pick<
   PublishedManualItem<string>,
-  'slug' | 'contentLocales' | 'translationStatus' | 'title' | 'group' | 'format'
+  'slug' | 'contentLocales' | 'translationStatus' | 'title' | 'group' | 'section' | 'format'
 >;
 
 function isLocalizedRecord(value: unknown): value is Record<string, string> {
@@ -26,6 +26,7 @@ export function isManualNavigation(
         isSafePathSegment(item['slug']) &&
         isLocalizedRecord(item['title']) &&
         isLocalizedRecord(item['group']) &&
+        (item['section'] === undefined || isLocalizedRecord(item['section'])) &&
         (item['contentLocales'] === undefined || isLocalizedRecord(item['contentLocales'])) &&
         (item['translationStatus'] === undefined || (isLocalizedRecord(item['translationStatus']) && Object.values(item['translationStatus']).every(value => ['source', 'translated', 'missing', 'needs-review'].includes(value)))) &&
         (item['format'] === undefined ||

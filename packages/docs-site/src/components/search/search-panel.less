@@ -46,6 +46,7 @@
 
 dialog.search-panel {
   width: min(896px, calc(100vw - 32px));
+  height: min(600px, 75dvh);
   max-width: none;
   max-height: 75dvh;
   margin: 10dvh auto auto;
@@ -263,6 +264,8 @@ dialog.search-panel .search-history-row > button:last-child {
   font-weight: 600;
 }
 dialog.search-panel .search-results {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
@@ -364,7 +367,8 @@ dialog.search-panel .search-result mark {
 }
 .search-state {
   display: flex;
-  min-height: 400px;
+  flex: 1 0 auto;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;

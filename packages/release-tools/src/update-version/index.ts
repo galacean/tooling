@@ -24,7 +24,6 @@ async function main(): Promise<void> {
   const dryRun = args.includes('--dry-run');
   const targetRepository =
     args.find(arg => !arg.startsWith('-')) ??
-    process.env['TARGET_REPOSITORY'] ??
     process.cwd();
   const { packages } = await getPackages(targetRepository);
   const packageNames = packages

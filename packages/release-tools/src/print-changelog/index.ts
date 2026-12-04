@@ -4,22 +4,30 @@ import simpleGit from 'simple-git';
 import {
   fetchPullRequest,
   parseGitHubRepository,
-  printPR,
   queryWithJSDOM,
-} from './utils';
+} from './github';
+import { printPR } from './utils';
 
 async function main(): Promise<void> {
-  if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.info('Usage: print-changelog [repository-path]');
+  const { Command } = await import('commander');
+  const program = new Command();
 
-    return;
-  }
+  program
+    .name('print-changelog')
+    .argument('[repository-path]')
+    .option('-b, --body', 'print the pull request body')
+    .option('-p, --proxy-url <url>', 'SOCKS proxy URL')
+    .option('-r, --repository <owner/repository>', 'GitHub repository')
+    .option('-B, --base-branch <branch>', 'base branch', 'main')
+    .parse(process.argv);
 
-  const args = process.argv.slice(2);
-  const targetRepository =
-    args.find(arg => !arg.startsWith('-')) ??
-    process.env['TARGET_REPOSITORY'] ??
-    process.cwd();
+  const options = program.opts<{
+    body: boolean;
+    proxyUrl?: string;
+    repository?: string;
+    baseBranch: string;
+  }>();
+  const [targetRepository = process.cwd()] = program.args;
   const git = simpleGit(targetRepository);
   const tags = await git.tags();
   const prompt = new Select({
@@ -33,16 +41,17 @@ async function main(): Promise<void> {
       .slice(0, 50),
   });
   const fromVersion = await prompt.run();
-  const targetBranch = process.env['CHANGELOG_BASE_BRANCH'] ?? 'main';
+  const repositoryOption = options.repository;
+  const targetBranch = options.baseBranch;
   const logs = await git.log({ from: fromVersion, to: targetBranch });
-  let repository = process.env['GITHUB_REPOSITORY'];
+  let repository = repositoryOption;
 
   if (repository === undefined || repository.length === 0) {
     const origin = await git.remote(['get-url', 'origin']);
 
     if (origin === undefined || origin.length === 0) {
       throw new Error(
-        'Set GITHUB_REPOSITORY or configure an origin remote for the target repository.',
+        'Configure an origin remote or pass -r/--repository owner/repository.',
       );
     }
 
@@ -71,6 +80,7 @@ async function main(): Promise<void> {
       const { response, html } = await fetchPullRequest(
         pullRequestNumber,
         repository,
+        options.proxyUrl,
       );
       const details = queryWithJSDOM(html);
 
@@ -83,7 +93,7 @@ async function main(): Promise<void> {
   }
 
   console.info('\n', chalk.green('Done. Here is the log:'), '\n');
-  await printPR(pullRequests.reverse());
+  await printPR(pullRequests.reverse(), { printBody: options.body });
 }
 
 main().catch((error: unknown) => {

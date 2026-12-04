@@ -54,12 +54,14 @@ pnpm exec update-version
 
 `print-changelog` generates a changelog from pull requests; `update-version` updates selected, non-private workspace packages with a version field. `--dry-run` only lists eligible packages. No build is required.
 
-The target defaults to the current directory. Set it with a positional path or `TARGET_REPOSITORY`. Changelog options:
+The target defaults to the current directory and can be set with a positional path. Changelog options:
 
-| Variable | Default |
+| Option | Default |
 | --- | --- |
-| `GITHUB_REPOSITORY` | Inferred from the target's `origin` remote (`owner/repository`). |
-| `CHANGELOG_BASE_BRANCH` | `main` |
+| `-r`, `--repository` | Inferred from the target's `origin` remote (`owner/repository`). |
+| `-B`, `--base-branch` | `main` |
+| `-p`, `--proxy-url` | Direct connection |
+| `-b`, `--body` | Not printed |
 
 ## ESLint Config
 

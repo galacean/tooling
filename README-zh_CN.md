@@ -53,12 +53,14 @@ pnpm exec update-version
 
 `print-changelog` 根据 Pull Request 生成变更日志；`update-version` 更新所选的非私有且已有版本号的工作区包。`--dry-run` 仅列出可更新的包，不修改文件。运行前无需构建。
 
-目标仓库默认为当前目录，可通过路径参数或 `TARGET_REPOSITORY` 指定。变更日志支持以下环境变量：
+目标仓库默认为当前目录，也可通过位置参数指定。变更日志支持以下参数：
 
-| 变量 | 默认值 |
+| 参数 | 默认值 |
 | --- | --- |
-| `GITHUB_REPOSITORY` | 从目标仓库的 `origin` 推断，格式为 `owner/repository`。 |
-| `CHANGELOG_BASE_BRANCH` | `main` |
+| `-r`, `--repository` | 从目标仓库的 `origin` 推断，格式为 `owner/repository`。 |
+| `-B`, `--base-branch` | `main` |
+| `-p`, `--proxy-url` | 直连 |
+| `-b`, `--body` | 不打印 |
 
 ## ESLint 配置
 

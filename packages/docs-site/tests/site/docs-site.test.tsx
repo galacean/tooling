@@ -465,6 +465,7 @@ describe('DocsSite routing', () => {
       symbols: [{ name: key === 'root' ? 'RootWidget' : 'WebWidget', id: i + 3, kind: 256 }],
     }));
     const version = {
+      source: { repository: 'https://github.com/example/project.git' },
       version: '1.0.0', snapshot: 'a'.repeat(64), commit: 'abc', entries,
       json: { en: 'api/example/en.json' },
     };

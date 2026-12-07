@@ -85,9 +85,32 @@ pnpm exec galacean-docs routes build --config site/docs.config.json
 
 `api generate` 默认为最新配置的 SemVer 版本生成全部已配置包的文档。可用 `--version <tag>` 选择历史版本，用 `--force` 强制重建已有版本。
 
+历史 tag 中尚不存在的包目录会跳过，并在快照中记录该版本不可用的包；已有版本数据会保留，后续生成、翻译提取和语言同步会复用该记录。已有目录缺少 `package.json`、包名或版本不匹配、安装与编译失败仍会报错。若该 tag 中所有配置包都不存在，则生成失败。
+
 ```sh
 pnpm exec galacean-docs api generate --config site/docs.config.json --version 1.3.0 --force
 ```
+
+包默认使用 `api.repository`、`api.versions` 和项目的 `sourceLocale`。独立仓库的包只需增加 `source`：
+
+```json
+{
+  "key": "components",
+  "name": "@example/components",
+  "source": {
+    "repository": "https://github.com/example/components.git",
+    "versions": ["1.3.0"],
+    "sourceLocale": "zh-CN"
+  },
+  "directory": ".",
+  "tsconfig": "tsconfig.bundle.json",
+  "entries": [{ "key": "root", "source": "components/index.ts", "types": "index.d.ts" }]
+}
+```
+
+`source.repository` 和 `source.versions` 必须同时声明，`sourceLocale` 和 `sourceLinkTemplate` 可选。`directory: "."` 表示来源仓库根目录，入口和声明路径须与该仓库的 TypeScript 构建一致。相同来源的包一起构建，所有选中来源成功后才发布统一 manifest；各自保留版本、提交、注释语言和翻译档案。`--version` 只选择配置了该标签的来源；按包名生成时，需包含同一来源的全部包。所有包均声明 `source` 时，可省略默认仓库和版本。GitHub 源码及 README 资源链接自动使用包自己的仓库，其他托管平台可声明 `sourceLinkTemplate`。
+
+manifest 中每个版本（含 `current`）都必须带有仓库 `source`，缺少该信息的 API 数据需要重新生成。单来源与多来源的翻译任务哈希统一包含实际仓库地址；使用旧哈希格式创建的任务须重新提取后再应用译文。
 
 API 清单包含声明归属于当前配置包的公开导出，保留包内别名和命名空间导出。依赖的再导出由所属包提供文档，不重复进入当前包的导航、搜索和路由。跨包引用通过符号身份指向所属包的源码声明，对歧义名称不做猜测。
 

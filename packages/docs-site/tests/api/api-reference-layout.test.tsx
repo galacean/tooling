@@ -93,6 +93,7 @@ const subEntry: APIEntry = {
   ],
 };
 const version: APIVersion = {
+  source: { repository: 'https://github.com/example/project.git' },
   version: '1.0.0',
   snapshot: 'fixture',
   commit: 'abc',

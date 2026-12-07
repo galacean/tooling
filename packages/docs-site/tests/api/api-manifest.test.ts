@@ -29,6 +29,7 @@ const manifest = {
           packageVersion: '1.2.3',
           snapshot: 'a'.repeat(64),
           commit: 'abc123',
+          source: { repository: 'https://github.com/example/project.git' },
           entries,
           json: { en: 'api/1.2.3/en.api.json' },
         },
@@ -37,6 +38,7 @@ const manifest = {
             version: '1.2.3',
             snapshot: 'a'.repeat(64),
             commit: 'abc123',
+            source: { repository: 'https://github.com/example/project.git' },
             entries,
             json: { en: 'api/1.2.3/en.api.json' },
           },
@@ -49,6 +51,16 @@ const manifest = {
 describe('parseAPIManifest', () => {
   it('accepts a valid manifest without changing it', () => {
     expect(parseAPIManifest(manifest)).toBe(manifest);
+  });
+
+  it('requires repository provenance on both current and archived versions', () => {
+    for (const current of [true, false]) {
+      const invalid = structuredClone(manifest);
+      const pkg = invalid.packages[0]!;
+
+      Reflect.deleteProperty(current ? pkg.current : pkg.versions[0]!, 'source');
+      expect(() => parseAPIManifest(invalid)).toThrow('Invalid API manifest');
+    }
   });
 
   it('rejects duplicate package keys and malformed symbols', () => {

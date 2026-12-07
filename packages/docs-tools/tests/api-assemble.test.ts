@@ -99,6 +99,7 @@ async function fixture() {
     sourceLocale: 'en',
     locales: ['en', 'zh-CN'],
     apiDirectory,
+    apiVersions: { repository: 'https://github.com/example/project.git', versions: packages.map(pkg => pkg.version) },
     manualDirectory: path.join(repositoryRoot, 'site/public/data/manual'),
     apiTranslationDirectory: path.join(
       repositoryRoot,
@@ -405,6 +406,7 @@ void test('starts a new package-key history from current code and leaves flat sn
     defaultVersion: 'current',
     packages: values.metadata.packages.map(pkg => {
       const version = {
+        source: { repository: 'https://github.com/example/project.git' },
         version: pkg.version,
         snapshot: 'a'.repeat(64),
         commit: 'a'.repeat(40),

@@ -11,6 +11,7 @@ import { localizedSnapshotHash, sourceProject } from './snapshot';
 import { readAPITranslationArchive } from './translation-archive';
 import { buildTranslationSource, collectCommentFields, localizeProjectWithFallback, validateTranslation } from './translations';
 import type { DocumentationPackage } from './translations';
+import { selectedAPISources } from './source-config';
 import { inspectAPIVersionState } from './versioned-state';
 
 async function storeSnapshot(config: ResolvedDocsBuildConfig, model: Record<string, unknown>): Promise<string> {
@@ -32,8 +33,29 @@ async function storeSnapshot(config: ResolvedDocsBuildConfig, model: Record<stri
   return reference;
 }
 
+interface LocaleSyncResult {
+  versions: number;
+  warnings: string[];
+}
+
 /** Adds language views of verified existing models without rebuilding a source tag. */
-export async function synchronizeAPILocales(config: ResolvedDocsBuildConfig, selectedVersion?: string): Promise<{ versions: number; warnings: string[] }> {
+export async function synchronizeAPILocales(config: ResolvedDocsBuildConfig, selectedVersion?: string): Promise<LocaleSyncResult> {
+  const total: LocaleSyncResult = { versions: 0, warnings: [] };
+
+  // Each source reads the shared manifest published by the preceding source.
+  for (const source of selectedAPISources(config, selectedVersion)) {
+    const result = await synchronizeSourceLocales(source, selectedVersion);
+
+    total.versions += result.versions;
+    for (const item of result.warnings) {
+      total.warnings.push(item);
+    }
+  }
+
+  return total;
+}
+
+async function synchronizeSourceLocales(config: ResolvedDocsBuildConfig, selectedVersion?: string): Promise<LocaleSyncResult> {
   const manifestPath = path.join(config.apiDirectory, 'manifest.json');
 
   await assertNoSymlinkPath(config.repositoryRoot, manifestPath);
@@ -43,7 +65,8 @@ export async function synchronizeAPILocales(config: ResolvedDocsBuildConfig, sel
     return { versions: 0, warnings: [] };
   }
   const manifest = parseAPIManifest(raw);
-  const versions = [...new Set(manifest.packages.flatMap(pkg => pkg.versions.map(item => item.version)))]
+  const sourcePackages = manifest.packages.filter(pkg => config.apiPackages === undefined || config.apiPackages.some(item => item.key === pkg.key));
+  const versions = [...new Set(sourcePackages.flatMap(pkg => pkg.versions.map(item => item.version)))]
     .filter(version => config.apiVersions === undefined || config.apiVersions.versions.includes(version))
     .filter(version => selectedVersion === undefined || selectedVersion === version);
 
@@ -67,7 +90,8 @@ export async function synchronizeAPILocales(config: ResolvedDocsBuildConfig, sel
   const dataRoot = path.dirname(config.apiDirectory);
 
   for (const version of pending) {
-    const first = manifest.packages[0]?.versions.find(item => item.version === version);
+    const availablePackages = sourcePackages.filter(pkg => pkg.versions.some(item => item.version === version));
+    const first = availablePackages[0]?.versions.find(item => item.version === version);
     const sourcePath = first?.json[config.sourceLocale];
 
     if (sourcePath === undefined) {
@@ -83,7 +107,7 @@ export async function synchronizeAPILocales(config: ResolvedDocsBuildConfig, sel
     const packages = metadata['packages'] as DocumentationPackage[];
     const source = buildTranslationSource(project, packages, { sourceLocale: config.sourceLocale });
 
-    const records = manifest.packages.map(pkg => ({
+    const records = availablePackages.map(pkg => ({
       pkg,
       item: pkg.versions.find(item => item.version === version)!,
       metadata: packages.filter(item => item.key === pkg.key),

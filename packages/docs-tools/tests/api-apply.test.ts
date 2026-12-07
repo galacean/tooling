@@ -144,6 +144,7 @@ async function fixture(t: TestContext) {
     paths: Record<string, string>,
   ) {
     const item = {
+      source: { repository: 'https://github.com/example/project.git' },
       version: packageVersion,
       snapshot: 'a'.repeat(64),
       commit: apiSnapshot.commit,
@@ -182,7 +183,7 @@ async function fixture(t: TestContext) {
     `export default ${JSON.stringify({
       sourceLocale,
       locales: [sourceLocale, targetLocale],
-      api: { dataDirectory: 'site/public/data/api' },
+      api: { dataDirectory: 'site/public/data/api', repository: 'https://github.com/example/project.git', versions: [version] },
       manual: { dataDirectory: 'site/public/data/manual' },
       translationDirectory: 'tmp/docs-tools',
     })} as const;\n`,
@@ -217,6 +218,7 @@ async function fixture(t: TestContext) {
     siblingTargetPath,
     manifestPath,
     config: {
+      apiVersions: { repository: 'https://github.com/example/project.git', versions: [version] },
       repositoryRoot,
       sourceLocale,
       locales: [sourceLocale, targetLocale],
@@ -389,6 +391,30 @@ void test('applies a fresh translation and updates the version and current manif
   assert.equal(await readFile(values.sourcePath, 'utf8'), originalSource);
   await assert.rejects(readFile(values.taskPath), { code: 'ENOENT' });
   await assert.rejects(readFile(values.translationPath), { code: 'ENOENT' });
+});
+
+void test('rejects the previous task hash without repository identity', async t => {
+  const values = await createTranslation(t);
+  const task = JSON.parse(await readFile(values.taskPath, 'utf8')) as { configHash: string };
+  const previousHash = contentHash({
+    sourceLocale: values.config.sourceLocale,
+    locales: values.config.locales,
+    apiDirectory: path.relative(values.repositoryRoot, values.apiDirectory).split(path.sep).join('/'),
+  });
+  const before = await readFile(values.targetPath, 'utf8');
+
+  assert.notEqual(task.configHash, previousHash);
+  task.configHash = previousHash;
+  await writeFile(values.taskPath, JSON.stringify(task));
+  await assert.rejects(applyTranslationPairs([{ taskPath: values.taskPath, translationPath: values.translationPath }], values.config), /config, or task fields changed/u);
+  assert.equal(await readFile(values.targetPath, 'utf8'), before);
+});
+
+void test('rejects a single-repository task after its repository changes', async t => {
+  const values = await createTranslation(t);
+
+  values.config.apiVersions.repository = 'https://github.com/example/replaced.git';
+  await assert.rejects(applyTranslationPairs([{ taskPath: values.taskPath, translationPath: values.translationPath }], values.config), /config, or task fields changed/u);
 });
 
 void test('migrates a valid translated API snapshot into the persistent archive', async t => {

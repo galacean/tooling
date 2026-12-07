@@ -43,29 +43,22 @@ export function resolveAPIReadmeLink<TLocale extends string>(
   packageKey: string,
   href: string,
   options: APIReadmeLinkOptions<TLocale>,
+  readmePath?: string,
 ): string {
   if (href.startsWith('#') || /^(?:https?:|mailto:|tel:|\/\/)/u.test(href)) {
     return href;
   }
-  const target = new URL(
-    href,
-    `https://local.invalid/packages/${packageKey}/README.md`,
-  );
-  const packageReadme =
-    /^\/packages\/([a-z0-9-]+)\/README(?:-[a-zA-Z0-9_-]+)?\.md$/u.exec(
-      target.pathname,
-    );
-  const targetPackageKey = packageReadme?.[1];
+  const readmes = options.packageReadmes[packageKey];
+  const base = readmePath ?? options.locales.map(locale => readmes?.[locale]).find(path => path !== undefined)
+    ?? `packages/${packageKey}/README.md`;
+  const target = new URL(href, `https://local.invalid/${base}`);
+  const pathname = target.pathname.replace(/^\//u, '');
 
-  if (targetPackageKey !== undefined) {
-    const readmes = options.packageReadmes[targetPackageKey];
-    const path = target.pathname.replace(/^\//u, '');
-    const locale = options.locales.find(
-      candidate => readmes?.[candidate] === path,
-    );
+  for (const [targetKey, readmes] of Object.entries(options.packageReadmes)) {
+    const locale = options.locales.find(candidate => readmes[candidate] === pathname);
 
     if (locale !== undefined) {
-      return `${options.getPackageHref(locale, targetPackageKey)}${target.hash}`;
+      return `${options.getPackageHref(locale, targetKey)}${target.hash}`;
     }
   }
 
@@ -76,13 +69,14 @@ export function resolveAPIReadmeImage(
   packageKey: string,
   src: string,
   getRepositoryRawURL: (pathname: string, search: string) => string,
+  readmePath = `packages/${packageKey}/README.md`,
 ): string {
   if (/^(?:https?:|data:|\/)/u.test(src)) {
     return src;
   }
   const target = new URL(
     src,
-    `https://local.invalid/packages/${packageKey}/README.md`,
+    `https://local.invalid/${readmePath}`,
   );
 
   return getRepositoryRawURL(target.pathname, target.search);

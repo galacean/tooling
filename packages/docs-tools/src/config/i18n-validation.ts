@@ -53,12 +53,16 @@ export function normalizeDocsLocales(value: unknown): unknown {
 
   if (isRecord(api) && Array.isArray(api['packages'])) {
     result['api'] = { ...api, packages: api['packages'].map((pkg: unknown) => {
-      if (!isRecord(pkg) || !isRecord(pkg['readme'])) {
-        return pkg;
-      }
+      if (!isRecord(pkg)) { return pkg; }
+      const source = pkg['source'];
+      const normalized = isRecord(source) && typeof source['sourceLocale'] === 'string'
+        ? { ...pkg, source: { ...source, sourceLocale: normalizeLocale(source['sourceLocale']) } }
+        : pkg;
+
+      if (!isRecord(pkg['readme'])) { return normalized; }
       const readme = pkg['readme'];
 
-      return { ...pkg, readme: { ...readme, files: localeMap(readme['files']),
+      return { ...normalized, readme: { ...readme, files: localeMap(readme['files']),
         ...(typeof readme['sourceLocale'] === 'string' ? { sourceLocale: normalizeLocale(readme['sourceLocale']) } : {}) } };
     }) };
   }

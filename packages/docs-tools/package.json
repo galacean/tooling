@@ -1,6 +1,6 @@
 {
   "name": "@galacean/docs-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Documentation generation tools for Galacean repositories",
   "type": "module",
   "files": [

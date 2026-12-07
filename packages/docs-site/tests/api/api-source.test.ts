@@ -22,6 +22,7 @@ const project = {
   locale: 'en',
 };
 const info = {
+  source: { repository: 'https://github.com/example/project.git' },
   snapshot,
   commit: 'fixture',
   entries: [entry],

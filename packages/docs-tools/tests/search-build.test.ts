@@ -116,6 +116,7 @@ async function fixture(t: TestContext) {
       );
       const apiEntry = { ...entry, symbols: [...entry.symbols] };
       const versionInfo = {
+        source: { repository: 'https://github.com/example/project.git' },
         version: pkg.version,
         snapshot: 'a'.repeat(64),
         commit: 'fixture',

@@ -108,6 +108,7 @@ async function fixture(t: TestContext) {
     sourcePath,
     targetPath,
     config: {
+      apiVersions: { repository: 'https://github.com/example/project.git', versions: ['1.2.3'] },
       repositoryRoot,
       sourceLocale: 'zh-CN',
       locales: ['zh-CN', 'en'],
@@ -202,6 +203,7 @@ void test('selects latest pending API translations and skips a valid archive', a
           packageVersion: '1.2.3',
           snapshot: snapshotHash,
           commit: 'a'.repeat(40),
+          source: { repository: 'https://github.com/example/project.git' },
           entries: [],
           json: locales,
         },
@@ -209,6 +211,7 @@ void test('selects latest pending API translations and skips a valid archive', a
           version: '1.2.3',
           snapshot: snapshotHash,
           commit: 'a'.repeat(40),
+          source: { repository: 'https://github.com/example/project.git' },
           entries: [],
           json: locales,
         }],
@@ -275,7 +278,7 @@ void test('runs api extract from the CLI with a TypeScript site config', async t
     `export default ${JSON.stringify({
       sourceLocale: 'zh-CN',
       locales: ['zh-CN', 'en'],
-      api: { dataDirectory: 'site/public/data/api' },
+      api: { dataDirectory: 'site/public/data/api', repository: 'https://github.com/example/project.git', versions: ['1.2.3'] },
       manual: { dataDirectory: 'site/public/data/manual' },
       translationDirectory: 'tmp/docs-tools',
     })} as const;\n`,

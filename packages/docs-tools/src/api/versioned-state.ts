@@ -6,14 +6,19 @@ import type { APIManifest } from '@galacean/docs-site';
 import type { ResolvedDocsBuildConfig } from '../config/types';
 import { assertNoSymlinkPath, isWithin } from '../path-validation';
 import { readJSON, readOptionalJSON } from './read-json';
+import { apiSourceConfigs } from './source-config';
 import { localizedSnapshotHash } from './snapshot';
 import { resolveAPISnapshotReference } from './snapshot-reference';
 
 export type APIVersionState =
   | { status: 'missing' }
   | { status: 'invalid'; reason: string }
-  | { status: 'complete' }
-  | { status: 'locales-pending'; missingLocales: string[]; extraLocales: string[] };
+  | { status: 'complete'; unavailablePackages?: string[] }
+  | { status: 'locales-pending'; missingLocales: string[]; extraLocales: string[]; unavailablePackages?: string[] };
+
+type StateConfig = Pick<ResolvedDocsBuildConfig,
+  'repositoryRoot' | 'apiDirectory' | 'apiPackages' | 'apiManifestPackageKeys' |
+  'apiVersions' | 'sourceLocale' | 'sourceLinkTemplate' | 'locales'>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -34,9 +39,38 @@ function versionFor(
 }
 
 export async function inspectAPIVersionState(
-  config: ResolvedDocsBuildConfig,
+  config: StateConfig,
   version: string,
 ): Promise<APIVersionState> {
+  const sources = apiSourceConfigs(config, version);
+
+  if (sources.length === 0) {
+    return { status: 'missing' };
+  }
+  const states = await Promise.all(sources.map(source => inspectSourceVersion(source, version)));
+  const failure = states.find(state => state.status === 'invalid') ?? states.find(state => state.status === 'missing');
+
+  if (failure !== undefined) {
+    return failure;
+  }
+  const pending = states.filter(state => state.status === 'locales-pending');
+  const unavailable = [...new Set(states.flatMap(state =>
+    state.status === 'complete' || state.status === 'locales-pending' ? state.unavailablePackages ?? [] : []))];
+  const availability = unavailable.length > 0 ? { unavailablePackages: unavailable } : {};
+
+  if (pending.length === 0) {
+    return { status: 'complete', ...availability };
+  }
+
+  return {
+    status: 'locales-pending',
+    missingLocales: [...new Set(pending.flatMap(state => state.missingLocales))],
+    extraLocales: [...new Set(pending.flatMap(state => state.extraLocales))],
+    ...availability,
+  };
+}
+
+async function inspectSourceVersion(config: StateConfig, version: string): Promise<APIVersionState> {
   const apiPackages = config.apiPackages;
 
   if (apiPackages === undefined || apiPackages.length === 0) {
@@ -69,21 +103,20 @@ export async function inspectAPIVersionState(
   }
 
   const presentPackages = manifest.packages.filter(pkg =>
-    pkg.versions.some(item => item.version === version),
+    apiPackages.some(item => item.key === pkg.key) && pkg.versions.some(item => item.version === version),
   );
 
   if (presentPackages.length === 0) {
     return { status: 'missing' };
   }
-  if (presentPackages.length !== apiPackages.length) {
-    return {
-      status: 'invalid',
-      reason: 'API version package set is incomplete',
-    };
-  }
+  const availablePackages = apiPackages.filter(pkg => presentPackages.some(item => item.key === pkg.key));
+  const unavailablePackages = apiPackages.filter(pkg => !presentPackages.some(item => item.key === pkg.key)).map(pkg => pkg.key);
+
   if (
-    manifest.packages.length !== apiPackages.length ||
-    apiPackages.some(
+    (config.apiManifestPackageKeys === undefined
+      ? manifest.packages.some(pkg => !apiPackages.some(item => item.key === pkg.key))
+      : manifest.packages.some(pkg => !config.apiManifestPackageKeys!.includes(pkg.key))) ||
+    availablePackages.some(
       apiPackage =>
         !manifest.packages.some(
           pkg => pkg.key === apiPackage.key && pkg.name === apiPackage.name,
@@ -96,7 +129,7 @@ export async function inspectAPIVersionState(
     };
   }
 
-  const firstPackage = apiPackages[0];
+  const firstPackage = availablePackages[0];
   const sourceCommit = firstPackage === undefined
     ? undefined
     : versionFor(manifest, firstPackage.key, version)?.commit;
@@ -116,7 +149,7 @@ export async function inspectAPIVersionState(
   const missingLocales = new Set<string>();
   const extraLocales = new Set<string>();
 
-  for (const apiPackage of apiPackages) {
+  for (const apiPackage of availablePackages) {
     const item = versionFor(manifest, apiPackage.key, version);
 
     if (item === undefined || item.commit !== sourceCommit) {
@@ -127,6 +160,9 @@ export async function inspectAPIVersionState(
     }
     if (item.snapshot !== firstVersion.snapshot) {
       return { status: 'invalid', reason: `${apiPackage.key}@${version} snapshot revision differs between packages` };
+    }
+    if (item.source.repository !== config.apiVersions?.repository) {
+      return { status: 'invalid', reason: `${apiPackage.key}@${version} repository does not match configuration` };
     }
     const locales = Object.keys(item.json).sort();
 
@@ -241,10 +277,18 @@ export async function inspectAPIVersionState(
         };
       }
       const snapshotPackages = snapshot['apiSnapshot']['packages'];
+      const unavailable: unknown = snapshot['apiSnapshot']['unavailablePackages'] ?? [];
+
+      // A missing manifest entry is only intentional when the hash-verified model records it.
+      if (!isUnknownArray(unavailable) || unavailable.some(key => typeof key !== 'string') ||
+        new Set(unavailable).size !== unavailable.length ||
+        JSON.stringify([...unavailable].sort()) !== JSON.stringify([...unavailablePackages].sort())) {
+        return { status: 'invalid', reason: 'API version package set is incomplete or unavailable package metadata is inconsistent' };
+      }
 
       if (
-        snapshotPackages.length !== apiPackages.length ||
-        apiPackages.some(apiPackage => {
+        snapshotPackages.length !== availablePackages.length ||
+        availablePackages.some(apiPackage => {
           const snapshotPackage = snapshotPackages.find(
             item => isRecord(item) && item['key'] === apiPackage.key,
           );
@@ -289,7 +333,9 @@ export async function inspectAPIVersionState(
     }
   }
 
+  const availability = unavailablePackages.length > 0 ? { unavailablePackages } : {};
+
   return missingLocales.size > 0 || extraLocales.size > 0
-    ? { status: 'locales-pending', missingLocales: [...missingLocales], extraLocales: [...extraLocales] }
-    : { status: 'complete' };
+    ? { status: 'locales-pending', missingLocales: [...missingLocales], extraLocales: [...extraLocales], ...availability }
+    : { status: 'complete', ...availability };
 }

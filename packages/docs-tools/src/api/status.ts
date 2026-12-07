@@ -8,9 +8,11 @@ import { readAPITranslationArchive } from './translation-archive';
 import { validateTranslation } from './translations';
 import { inspectAPIVersionState } from './versioned-state';
 import type { APIVersionState } from './versioned-state';
+import { hasPackageSources, selectedAPISources } from './source-config';
 import { parseAPIVersionManifest } from './versions';
 
 export interface APIStatusResult {
+  repository?: string;
   version: string;
   generation: APIVersionState;
   translations: {
@@ -24,6 +26,21 @@ export interface APIStatusResult {
 export async function getAPIStatus(
   config: ResolvedDocsBuildConfig,
   selectedVersion?: string,
+): Promise<APIStatusResult[]> {
+  const results: APIStatusResult[][] = [];
+  const includeRepository = hasPackageSources(config);
+
+  for (const source of selectedAPISources(config, selectedVersion)) {
+    results.push(await sourceStatus(source, selectedVersion, includeRepository));
+  }
+
+  return results.flat();
+}
+
+async function sourceStatus(
+  config: ResolvedDocsBuildConfig,
+  selectedVersion: string | undefined,
+  includeRepository: boolean,
 ): Promise<APIStatusResult[]> {
   if (config.apiVersions === undefined) {
     throw new Error('api status requires api.repository and api.versions');
@@ -50,6 +67,8 @@ export async function getAPIStatus(
     const translations: APIStatusResult['translations'] = [];
 
     for (const packageConfig of config.apiPackages ?? []) {
+      if ((generation.status === 'complete' || generation.status === 'locales-pending') &&
+        generation.unavailablePackages?.includes(packageConfig.key) === true) { continue; }
       const packageVersion = manifest?.packages
         .find(pkg => pkg.key === packageConfig.key)
         ?.versions.find(item => item.version === version);
@@ -120,7 +139,12 @@ export async function getAPIStatus(
         }
       }
     }
-    results.push({ version, generation, translations });
+    results.push({
+      version,
+      generation,
+      translations,
+      ...(includeRepository ? { repository: versionManifest.repository } : {}),
+    });
   }
 
   return results;

@@ -15,8 +15,8 @@ export interface APIPackageReadmeProps<TLocale extends string = string> {
     packageKey: string,
     locale: TLocale,
   ) => Promise<{ text: string; sourceLocale: string }>;
-  resolveLink: (url: string) => string;
-  resolveImage: (url: string) => string;
+  resolveLink: (url: string, sourceLocale: string) => string;
+  resolveImage: (url: string, sourceLocale: string) => string;
 }
 
 export function APIPackageReadme<TLocale extends string>({
@@ -174,8 +174,8 @@ export function APIPackageReadme<TLocale extends string>({
         <MarkdownContent
           messages={messages}
           text={content.text}
-          resolveLink={resolveLink}
-          resolveImage={resolveImage}
+          resolveLink={url => resolveLink(url, content.sourceLocale)}
+          resolveImage={url => resolveImage(url, content.sourceLocale)}
         />
       </div>
     </article>

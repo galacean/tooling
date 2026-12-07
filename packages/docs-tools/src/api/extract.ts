@@ -1,8 +1,10 @@
+import { apiSourceConfigs, hasPackageSources } from './source-config';
 import { selectTargetLocales, validateSourceSelection } from '../translations/selection';
 import type { TranslationSelectionOptions } from '../translations/selection';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { APIManifest } from '@galacean/docs-site';
 import { isRecord, parseAPIManifest, parseProject } from '@galacean/docs-site';
 import { assertNoSymlinkPath, isSafeRelativePath, isWithin } from '../path-validation';
 import type { ResolvedDocsBuildConfig } from '../config/types';
@@ -17,6 +19,7 @@ import {
 import type { DocumentationPackage, TranslationSource } from './translations';
 import { compareVersions, parseVersion } from './versions';
 import { readAPISnapshot } from './snapshot-reference';
+import { inspectAPIVersionState } from './versioned-state';
 
 type ExtractConfig = Pick<
   ResolvedDocsBuildConfig,
@@ -27,6 +30,8 @@ type ExtractConfig = Pick<
   | 'apiTranslationDirectory'
   | 'apiVersions'
   | 'apiPackages'
+  | 'sourceLinkTemplate'
+  | 'apiManifestPackageKeys'
 >;
 
 export interface ExtractedTranslationTask {
@@ -39,6 +44,7 @@ export interface ExtractedTranslationTask {
 }
 
 export interface TranslationInput {
+  sourceLocale: string;
   locale: string;
   version: string;
   packageKey: string;
@@ -88,10 +94,14 @@ export async function loadTranslationInput(
     );
   }
   const [packageKey, version] = segments;
+
+  const pkg = config.apiPackages?.find(pkg => pkg.key === packageKey);
+  const sourceLocale = pkg?.source?.sourceLocale ?? config.sourceLocale;
+  const repository = (pkg?.source ?? config.apiVersions)?.repository;
   const locale = localeMatch[1];
 
   parseVersion(version);
-  if (locale === config.sourceLocale || !config.locales.includes(locale)) {
+  if (locale === sourceLocale || !config.locales.includes(locale)) {
     throw new Error(
       `Target locale must be configured and differ from sourceLocale: ${locale}`,
     );
@@ -102,7 +112,7 @@ export async function loadTranslationInput(
 
   const sourcePath = path.join(
     path.dirname(targetPath),
-    `${config.sourceLocale}.api.json`,
+    `${sourceLocale}.api.json`,
   );
 
   const dataRoot = path.dirname(config.apiDirectory);
@@ -115,7 +125,7 @@ export async function loadTranslationInput(
 
   if (
     !isRecord(sourceSnapshot) ||
-    sourceSnapshot['locale'] !== config.sourceLocale ||
+    sourceSnapshot['locale'] !== sourceLocale ||
     !isRecord(sourceSnapshot['apiSnapshot'])
   ) {
     throw new Error(`Invalid source API snapshot: ${sourcePath}`);
@@ -166,7 +176,7 @@ export async function loadTranslationInput(
   const translationSource = buildTranslationSource(
     project,
     documentationPackages,
-    { sourceLocale: config.sourceLocale },
+    { sourceLocale },
   );
   const relativeTargetPath = path
     .relative(config.apiDirectory, targetPath)
@@ -176,8 +186,13 @@ export async function loadTranslationInput(
     .relative(config.apiDirectory, sourcePath)
     .split(path.sep)
     .join('/');
+
+  if (repository === undefined) {
+    throw new Error('API translation requires repository and versions configuration');
+  }
   const configHash = contentHash({
-    sourceLocale: config.sourceLocale,
+    repository,
+    sourceLocale,
     locales: config.locales,
     apiDirectory: path
       .relative(config.repositoryRoot, config.apiDirectory)
@@ -186,6 +201,7 @@ export async function loadTranslationInput(
   });
 
   return {
+    sourceLocale,
     locale,
     version,
     packageKey,
@@ -206,84 +222,111 @@ export async function loadTranslationInput(
   };
 }
 
+async function selectSourceTargets(
+  config: ExtractConfig,
+  manifest: APIManifest,
+  options: ExtractOptions,
+): Promise<string[]> {
+  const versions = config.apiVersions?.versions;
+
+  if (versions === undefined || versions.length === 0) {
+    throw new Error('api extract requires api.repository and api.versions');
+  }
+  const version = options.version ?? [...versions].sort(compareVersions).at(-1);
+
+  if (version === undefined || !versions.includes(version)) {
+    throw new Error(`API version is not configured: ${version ?? '(none)'}`);
+  }
+  const locales = selectTargetLocales(config.locales, config.sourceLocale, {
+    ...options, ...(options.locale === undefined ? {} : { targetLocales: [options.locale] }),
+  });
+
+  if (
+    locales.some(
+      locale => locale === config.sourceLocale || !config.locales.includes(locale),
+    )
+  ) {
+    throw new Error('api extract locale must be a configured target locale');
+  }
+  const dataRoot = path.dirname(config.apiDirectory);
+  const packageKeys = config.apiPackages?.map(pkg => pkg.key) ??
+    manifest.packages.map(pkg => pkg.key);
+
+  const selectedTargetFiles: string[] = [];
+  const state = await inspectAPIVersionState(config, version);
+  const unavailable = state.status === 'complete' || state.status === 'locales-pending'
+    ? state.unavailablePackages ?? [] : [];
+
+  for (const packageKey of packageKeys.filter(key => options.packages === undefined || options.packages.includes(key))) {
+    const packageVersion = manifest.packages
+      .find(pkg => pkg.key === packageKey)
+      ?.versions.find(item => item.version === version);
+
+    if (packageVersion === undefined) {
+      if (unavailable.includes(packageKey)) { continue; }
+      throw new Error(`API manifest does not contain ${packageKey}@${version}`);
+    }
+    for (const locale of locales) {
+      const relativePath = packageVersion.json[locale];
+
+      if (relativePath === undefined || !isSafeRelativePath(relativePath)) {
+        throw new Error(
+          `API manifest is missing a safe ${locale} path for ${packageKey}@${version}`,
+        );
+      }
+      const targetPath = path.resolve(dataRoot, relativePath);
+      const relativeTarget = path.relative(dataRoot, targetPath);
+
+      if (
+        relativeTarget === '..' ||
+        relativeTarget.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativeTarget)
+      ) {
+        throw new Error(`API manifest path leaves data directory: ${relativePath}`);
+      }
+      selectedTargetFiles.push(targetPath);
+    }
+  }
+
+  return selectedTargetFiles;
+}
+
 export async function extractTranslationTasks(
   targetFiles: string[],
   config: ExtractConfig,
   options: ExtractOptions = {},
 ): Promise<ExtractedTranslationTask[]> {
-  validateSourceSelection([config.sourceLocale], options.sourceLocale);
   if (options.locale !== undefined && options.targetLocales !== undefined) {
     throw new Error('--locale and --target-locales cannot be combined');
   }
   if (options.collections !== undefined || options.pages !== undefined) {
     throw new Error('API extraction does not accept manual collection/page filters');
   }
+  const sources = apiSourceConfigs(config, options.version);
+
+  validateSourceSelection(sources.map(source => source.sourceLocale), options.sourceLocale);
   let selectedTargetFiles = targetFiles;
 
-  if (selectedTargetFiles.length === 0) {
-    const versions = config.apiVersions?.versions;
-
-    if (versions === undefined || versions.length === 0) {
-      throw new Error('api extract requires api.repository and api.versions');
+  if (targetFiles.length === 0) {
+    if (sources.length === 0) {
+      throw new Error('No API source matches the requested selection');
     }
-    const version = options.version ?? [...versions].sort(compareVersions).at(-1);
-
-    if (version === undefined || !versions.includes(version)) {
-      throw new Error(`API version is not configured: ${version ?? '(none)'}`);
-    }
-    const locales = selectTargetLocales(config.locales, config.sourceLocale, {
-      ...options, ...(options.locale === undefined ? {} : { targetLocales: [options.locale] }),
-    });
-
-    if (
-      locales.some(
-        locale => locale === config.sourceLocale || !config.locales.includes(locale),
-      )
-    ) {
-      throw new Error('api extract locale must be a configured target locale');
-    }
-    const manifest = parseAPIManifest(
-      await readJSON(path.join(config.apiDirectory, 'manifest.json')),
-    );
-    const dataRoot = path.dirname(config.apiDirectory);
-    const packageKeys = config.apiPackages?.map(pkg => pkg.key) ??
-      manifest.packages.map(pkg => pkg.key);
+    const manifest = parseAPIManifest(await readJSON(path.join(config.apiDirectory, 'manifest.json')));
+    const packageKeys = (config.apiPackages ?? manifest.packages).map(pkg => pkg.key);
 
     if (options.packages?.some(key => !packageKeys.includes(key)) === true) {
       throw new Error('Unknown API package selection');
     }
-    selectedTargetFiles = [];
-    for (const packageKey of packageKeys.filter(key => options.packages === undefined || options.packages.includes(key))) {
-      const packageVersion = manifest.packages
-        .find(pkg => pkg.key === packageKey)
-        ?.versions.find(item => item.version === version);
+    const selected = sources.filter(source =>
+      (options.sourceLocale === undefined || options.sourceLocale === 'all' || options.sourceLocale === source.sourceLocale) &&
+      (options.packages === undefined || (source.apiPackages ?? manifest.packages).some(pkg => options.packages!.includes(pkg.key))),
+    );
 
-      if (packageVersion === undefined) {
-        throw new Error(`API manifest does not contain ${packageKey}@${version}`);
-      }
-      for (const locale of locales) {
-        const relativePath = packageVersion.json[locale];
-
-        if (relativePath === undefined || !isSafeRelativePath(relativePath)) {
-          throw new Error(
-            `API manifest is missing a safe ${locale} path for ${packageKey}@${version}`,
-          );
-        }
-        const targetPath = path.resolve(dataRoot, relativePath);
-        const relativeTarget = path.relative(dataRoot, targetPath);
-
-        if (
-          relativeTarget === '..' ||
-          relativeTarget.startsWith(`..${path.sep}`) ||
-          path.isAbsolute(relativeTarget)
-        ) {
-          throw new Error(`API manifest path leaves data directory: ${relativePath}`);
-        }
-        selectedTargetFiles.push(targetPath);
-      }
+    if (selected.length === 0) {
+      throw new Error('No API source matches the requested selection');
     }
+    selectedTargetFiles = (await Promise.all(selected.map(source => selectSourceTargets(source, manifest, options)))).flat();
   }
-
   const inputs = await Promise.all(
     selectedTargetFiles.map(targetFile => loadTranslationInput(targetFile, config)),
   );
@@ -292,6 +335,16 @@ export async function extractTranslationTasks(
   const reusableByTarget = new Map<string, Record<string, string>>();
 
   for (const input of inputs) {
+    if (targetFiles.length > 0 && hasPackageSources(config)) {
+      if (config.apiPackages?.some(pkg => pkg.key === input.packageKey) !== true) {
+        throw new Error(`Unknown API package selection: ${input.packageKey}`);
+      }
+      if ((options.packages !== undefined && !options.packages.includes(input.packageKey)) ||
+        (options.sourceLocale !== undefined && options.sourceLocale !== 'all' && options.sourceLocale !== input.sourceLocale) ||
+        (options.version !== undefined && options.version !== input.version)) {
+        continue;
+      }
+    }
     if (seenTargets.has(input.targetPath)) {
       throw new Error(`Duplicate target API snapshot: ${input.targetPath}`);
     }
@@ -357,7 +410,7 @@ export async function extractTranslationTasks(
     for (const [index, input] of pendingInputs.entries()) {
       const task = {
         schemaVersion: 1,
-        sourceLocale: config.sourceLocale,
+        sourceLocale: input.sourceLocale,
         locale: input.locale,
         packageKey: input.packageKey,
         packageName: input.packageName,

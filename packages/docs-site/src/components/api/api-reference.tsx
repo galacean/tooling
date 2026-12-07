@@ -3,7 +3,7 @@ import type { CommonSiteMessages } from '../../i18n/messages';
 import type { DocsNavigation } from '../../routing/navigation';
 import type { APITarget } from '../../routing/targets';
 import type { APISource } from '../../data/api-source';
-import { resolveAPIReadmeLink, resolveAPIReadmeImage } from '../../data/api-readme';
+import { apiRepositoryOptions, createPackageReadmeResolvers, repositoryFileURL } from '../../data/api-repository';
 import { usePageEnvironment } from '../../providers/page';
 import { APIReferencePage } from './api-reference-page';
 import type { APISelection } from '../../data/api-selection';
@@ -36,15 +36,7 @@ export function API({
 }: APIProps) {
   const { locale, messages: t, shell } = usePageEnvironment(language, messages);
   const { repository } = source;
-  const template = repository?.sourceLinkTemplate;
-  const rawTemplate = repository?.rawAssetURLTemplate;
-  const getRepositoryFileURL = template !== undefined
-    ? (revision: string, path = '') =>
-        template
-          .replace(/#L\{line\}$/u, '')
-          .replaceAll('{commit}', revision)
-          .replaceAll('{path}', path)
-    : undefined;
+  const getPackageHref = (locale: string, packageKey: string) => href({ kind: 'package', locale, packageKey });
   const groupLabel = (kind: number) => t[apiKindGroup(kind)];
   const renderKind = (kind: number, compact: boolean): ReactNode => (
     <APIKindLabel kind={kind} label={groupLabel(kind)} compact={compact} />
@@ -64,35 +56,24 @@ export function API({
       loadManifest={source.loadManifest}
       loadAPI={source.loadAPI}
       getAPIHref={locale => href({ kind: 'api', locale })}
-      getPackageHref={(locale, packageKey) => href({ kind: 'package', locale, packageKey })}
+      getPackageHref={getPackageHref}
       getSymbolHref={(locale, packageKey, version, symbol, entryKey) =>
         href({ kind: 'symbol', locale, packageKey, version, symbol, entryKey })
       }
       getGroupLabel={groupLabel}
       renderKind={renderKind}
-      renderPackageReadme={(packageKey, pageLocale) => (
+      renderPackageReadme={(packageKey, pageLocale, version, manifest) => (
         <APIPackageReadme
           messages={t}
           packageKey={packageKey}
           locale={pageLocale}
           loadReadme={source.loadReadme}
-          resolveLink={url =>
-            resolveAPIReadmeLink(packageKey, url, {
-              locales: source.locales,
-              packageReadmes: repository?.packageReadmes ?? {},
-              getPackageHref: (locale, key) => href({ kind: 'package', locale, packageKey: key }),
-              getRepositoryURL: (path, search, hash) =>
-                getRepositoryFileURL ? getRepositoryFileURL('main', path + search + hash) : url,
-            })
-          }
-          resolveImage={url =>
-            rawTemplate !== undefined
-              ? resolveAPIReadmeImage(packageKey, url, (path, search) =>
-                  rawTemplate.replace('{path}', path)
-                    .replace('{search}', search),
-                )
-              : url
-          }
+          {...createPackageReadmeResolvers(packageKey, version.source, {
+            packages: manifest.packages,
+            repository,
+            locales: source.locales,
+            getPackageHref,
+          })}
         />
       )}
       renderReflection={(reflection, data, version, versionInfo, showInherited) => {
@@ -116,7 +97,7 @@ export function API({
             showInherited={showInherited}
             messages={{ ...t, deprecated: '@deprecated' }}
             getGroupLabel={groupLabel}
-            getRepositoryFileURL={getRepositoryFileURL}
+            getRepositoryFileURL={repositoryFileURL(apiRepositoryOptions(versionInfo.source, repository).sourceLinkTemplate)}
           />
         );
       }}

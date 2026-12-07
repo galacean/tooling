@@ -54,7 +54,7 @@ export interface APIReferencePageProps<
   ) => string;
   getGroupLabel: (kind: number) => string;
   renderKind: (kind: number, compact: boolean) => ReactNode;
-  renderPackageReadme: (packageKey: string, locale: string) => ReactNode;
+  renderPackageReadme: (packageKey: string, locale: string, version: APIVersion, manifest: APIManifest) => ReactNode;
   renderReflection: (
     reflection: TReflection,
     data: TData,
@@ -319,6 +319,8 @@ function APIReferencePageContent<
         renderPackageReadme(
           pkg.key,
           locale,
+          pkg.current,
+          apiManifest,
         )
       ) : (
         <>

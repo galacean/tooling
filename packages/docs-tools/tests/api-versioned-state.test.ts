@@ -97,6 +97,7 @@ async function fixture() {
       {},
     );
     const record = {
+      source: { repository: 'https://github.com/example/project.git' },
       version,
       snapshot: modelHash,
       commit,
@@ -157,6 +158,21 @@ void test('accepts a complete, hash-valid version shared by every package locale
   assert.deepEqual(await inspectAPIVersionState(values.config, values.version), {
     status: 'complete',
   });
+});
+
+void test('does not treat a lost manifest package as intentionally unavailable', async t => {
+  const values = await fixture();
+
+  t.onTestFinished(() => rm(values.repositoryRoot, { recursive: true, force: true }));
+  const filename = path.join(values.apiDirectory, 'manifest.json');
+  const manifest = JSON.parse(await readFile(filename, 'utf8'));
+
+  manifest.packages.pop();
+  await writeFile(filename, JSON.stringify(manifest));
+  const state = await inspectAPIVersionState(values.config, values.version);
+
+  assert.equal(state.status, 'invalid');
+  assert.match(state.reason, /package set is incomplete/u);
 });
 
 void test('rejects package versions that map to different commits', async t => {

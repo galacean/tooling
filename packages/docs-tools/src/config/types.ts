@@ -47,6 +47,13 @@ export interface APIPackageConfig {
   tsconfig: string;
   entries: APIEntryConfig[];
   readme?: APIReadmeConfig;
+  /** Overrides the default API repository and release series for this package. */
+  source?: APIPackageSource;
+}
+
+export interface APIPackageSource extends APIVersionManifest {
+  sourceLocale?: string;
+  sourceLinkTemplate?: string;
 }
 
 export interface ManualCollectionConfig {
@@ -102,6 +109,8 @@ export interface ResolvedDocsBuildConfig {
   siteName?: string;
   pages?: SitePageConfig[];
   apiPackages?: APIPackageConfig[];
+  /** All configured package keys when operating on one source within a shared manifest. */
+  apiManifestPackageKeys?: string[];
   manuals?: ManualCollectionConfig[];
   typedocOptions?: Record<string, unknown>;
   sourceLinkTemplate?: string;

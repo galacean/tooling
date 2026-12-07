@@ -60,6 +60,7 @@ interface StagedFile {
 }
 
 interface ApplyOutput {
+  sourceLocale: string;
   taskPath: string;
   translationPath: string;
   targetPath: string;
@@ -82,6 +83,8 @@ type ApplyConfig = Pick<
   | 'locales'
   | 'apiDirectory'
   | 'apiTranslationDirectory'
+  | 'apiPackages'
+  | 'apiVersions'
 >;
 
 function isTaskField(value: unknown): value is TranslationTaskField {
@@ -372,15 +375,6 @@ export async function applyTranslationPairsWithRename(
     if (!isTranslationTask(taskValue) || !isTranslationResult(resultValue)) {
       throw new Error(`Invalid translation task or result: ${taskPath}`);
     }
-    if (
-      taskValue.sourceLocale !== config.sourceLocale ||
-      !config.locales.includes(taskValue.locale) ||
-      taskValue.locale === config.sourceLocale
-    ) {
-      throw new Error(
-        `Translation task locale does not match the current site config: ${taskPath}`,
-      );
-    }
     const absoluteTarget = path.resolve(
       config.apiDirectory,
       taskValue.targetPath,
@@ -394,6 +388,7 @@ export async function applyTranslationPairsWithRename(
     const input = await loadTranslationInput(absoluteTarget, config);
 
     if (
+      taskValue.sourceLocale !== input.sourceLocale ||
       taskValue.packageKey !== input.packageKey ||
       taskValue.packageName !== input.packageName ||
       taskValue.locale !== input.locale ||
@@ -418,6 +413,7 @@ export async function applyTranslationPairsWithRename(
 
     targets.add(absoluteTarget);
     outputs.push({
+      sourceLocale: input.sourceLocale,
       taskPath,
       translationPath,
       targetPath: absoluteTarget,
@@ -470,6 +466,7 @@ export async function applyTranslationPairsWithRename(
     if (first === undefined) {
       continue;
     }
+    const { sourceLocale } = first;
     const snapshotKey = groupKey.slice(groupKey.indexOf('\u0000') + 1);
 
     if (
@@ -491,7 +488,7 @@ export async function applyTranslationPairsWithRename(
     const translationSource = buildTranslationSource(
       first.source,
       documentationPackages,
-      { sourceLocale: config.sourceLocale },
+      { sourceLocale },
     );
     const sourceFields = new Map(
       translationSource.fields.map(field => [field.key, field]),
@@ -535,7 +532,7 @@ export async function applyTranslationPairsWithRename(
         for (const field of collectCommentFields(
           targetProject,
           documentationPackages,
-          { sourceLocale: config.sourceLocale },
+          { sourceLocale },
         )) {
           if (field.sourceLocale !== first.locale) {
             continue;
@@ -618,7 +615,7 @@ export async function applyTranslationPairsWithRename(
       indexes.set(filename, index);
       updatedSnapshots.set(filename, mergedProject);
 
-      const sourcePath = version.json[config.sourceLocale];
+      const sourcePath = version.json[sourceLocale];
 
       if (sourcePath === undefined) {
         throw new Error(
@@ -635,7 +632,7 @@ export async function applyTranslationPairsWithRename(
 
       if (
         !isRecord(sourceSnapshot) ||
-        sourceSnapshot['locale'] !== config.sourceLocale ||
+        sourceSnapshot['locale'] !== sourceLocale ||
         !isRecord(sourceSnapshot['apiSnapshot']) ||
         contentHash(sourceSnapshot['apiSnapshot']) !== snapshotKey
       ) {
@@ -662,7 +659,7 @@ export async function applyTranslationPairsWithRename(
     const item = pkg?.versions.find(item => item.version === output.version);
 
     if (pkg !== undefined && item !== undefined) {
-      item.translatedLocales = [...new Set([...(item.translatedLocales ?? [config.sourceLocale]), output.locale])];
+      item.translatedLocales = [...new Set([...(item.translatedLocales ?? [output.sourceLocale]), output.locale])];
       if (pkg.current.packageVersion === output.version) {
         pkg.current.translatedLocales = [...item.translatedLocales];
       }

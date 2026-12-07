@@ -496,6 +496,7 @@ void test('lists package entries without reading README data and excludes symbol
     symbols: [{ name: 'Widget', id: 6, kind: 256 }],
   }];
   const version = {
+    source: { repository: 'https://github.com/example/project.git' },
     version: '1.0.0', snapshot: 'a'.repeat(64), commit: 'revision', entries,
     json: { en: 'engine/1.0.0/en.api.json', 'zh-CN': 'engine/1.0.0/zh-CN.api.json' },
   };

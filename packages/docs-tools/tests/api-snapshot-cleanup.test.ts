@@ -50,6 +50,7 @@ async function fixture(t: TestContext) {
     `${JSON.stringify({ $ref: `api/snapshots/${referencedName}` })}\n`,
   );
   const version = {
+    source: { repository: 'https://github.com/example/project.git' },
     version: '1.0.0',
     snapshot: 'b'.repeat(64),
     commit: 'fixture',

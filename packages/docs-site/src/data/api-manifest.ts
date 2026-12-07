@@ -14,7 +14,13 @@ export interface APIEntry {
   symbols: APISymbol[];
 }
 
+export interface APIRepositorySource {
+  repository: string;
+  sourceLinkTemplate?: string;
+}
+
 export interface APIVersion {
+  source: APIRepositorySource;
   translatedLocales?: string[];
   version: string;
   snapshot: string;
@@ -126,6 +132,20 @@ function isEntry(value: unknown): value is APIEntry {
   );
 }
 
+function isRepositorySource(value: unknown): value is APIRepositorySource {
+  if (!isRecord(value) || typeof value['repository'] !== 'string' ||
+    (value['sourceLinkTemplate'] !== undefined && typeof value['sourceLinkTemplate'] !== 'string')) {
+    return false;
+  }
+  try {
+    const url = new URL(value['repository']);
+
+    return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === '' && url.search === '' && url.hash === '';
+  } catch {
+    return false;
+  }
+}
+
 function isVersion(value: unknown): value is APIVersion {
   return (
     isRecord(value) &&
@@ -139,6 +159,7 @@ function isVersion(value: unknown): value is APIVersion {
     value['entries'].every(isEntry) &&
     new Set(value['entries'].map(entry => entry.key)).size ===
       value['entries'].length &&
+    isRepositorySource(value['source']) &&
     (value['translatedLocales'] === undefined || (Array.isArray(value['translatedLocales']) && value['translatedLocales'].every(locale => typeof locale === 'string' && isRecord(value['json']) && Object.hasOwn(value['json'], locale)))) &&
     isStringRecord(value['json']) &&
     Object.values(value['json']).every(isSafeDataPath)
@@ -227,6 +248,8 @@ function isManifestPackage(value: unknown): value is APIManifestPackage {
     sameEntries(current.entries, latest.entries) &&
     current.snapshot === latest.snapshot &&
     current.commit === latest.commit &&
+    current.source.repository === latest.source.repository &&
+    current.source.sourceLinkTemplate === latest.source.sourceLinkTemplate &&
     sameStringRecord(current.json, latest.json) &&
     new Set(versions.map(version => version.version)).size === versions.length
   );

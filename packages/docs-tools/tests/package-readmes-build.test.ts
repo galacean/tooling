@@ -22,6 +22,7 @@ async function fixture(t: TestContext) {
   const betaEnglish = path.join(betaDirectory, 'README.md');
   const pkg = (key: string) => {
     const versionInfo = {
+      source: { repository: 'https://github.com/example/project.git' },
       version: '1.0.0',
       snapshot: 'a'.repeat(64),
       commit: 'fixture',

@@ -3,6 +3,7 @@ import { parseAPIManifest } from '@galacean/docs-site';
 import type { ResolvedDocsBuildConfig } from '../config/types';
 import { loadTranslationInput } from './extract';
 import { readJSON } from './read-json';
+import { selectedAPISources } from './source-config';
 import { readAPITranslationArchive, translationFieldHash, writeAPITranslationArchive } from './translation-archive';
 import {
   collectCommentFields,
@@ -17,6 +18,24 @@ export interface APITranslationMigrationResult {
 }
 
 export async function migrateAPITranslations(
+  config: ResolvedDocsBuildConfig,
+  selectedVersion?: string,
+): Promise<APITranslationMigrationResult> {
+  const total: APITranslationMigrationResult = { migrated: 0, skipped: [] };
+
+  for (const source of selectedAPISources(config, selectedVersion)) {
+    const result = await migrateSourceTranslations(source, selectedVersion);
+
+    total.migrated += result.migrated;
+    for (const item of result.skipped) {
+      total.skipped.push(item);
+    }
+  }
+
+  return total;
+}
+
+async function migrateSourceTranslations(
   config: ResolvedDocsBuildConfig,
   selectedVersion?: string,
 ): Promise<APITranslationMigrationResult> {

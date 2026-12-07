@@ -203,9 +203,9 @@ if (group === '--help' || group === '-h') {
       }
     }
   }
-  if (config.apiVersions !== undefined) {
+  if (config.apiVersions !== undefined || config.apiPackages?.some(pkg => pkg.source !== undefined) === true) {
     for (const item of await getAPIStatus(config)) {
-      console.info(`API ${item.version}: ${item.generation.status}`);
+      console.info(`API ${item.repository === undefined ? '' : `${item.repository} `}${item.version}: ${item.generation.status}`);
       if (item.generation.status !== 'complete') {
         incomplete++;
       }
@@ -278,7 +278,7 @@ if (group === '--help' || group === '-h') {
     undefined,
     item =>
       logger.info(
-        `${item.version}: ${item.status}${item.reason === undefined ? '' : ` (${item.reason})`}`,
+        `${item.repository === undefined ? '' : `${item.repository} `}${item.version}: ${item.status}${item.reason === undefined ? '' : ` (${item.reason})`}`,
       ),
       { ...(version === undefined ? {} : { version }), force },
   );
@@ -296,7 +296,7 @@ if (group === '--help' || group === '-h') {
 
   for (const item of statuses) {
     logger.info(
-      `${item.version}: generation ${item.generation.status}${item.generation.status === 'invalid' ? ` (${item.generation.reason})` : ''}`,
+      `${item.repository === undefined ? '' : `${item.repository} `}${item.version}: generation ${item.generation.status}${item.generation.status === 'invalid' ? ` (${item.generation.reason})` : ''}`,
     );
     for (const translation of item.translations) {
       logger.info(

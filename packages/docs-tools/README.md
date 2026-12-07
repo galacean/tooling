@@ -85,9 +85,32 @@ Generate enabled content before search indexes, then build the frontend before s
 
 `api generate` builds every configured package for the latest configured SemVer version by default. Use `--version <tag>` to select a historical version and `--force` to rebuild it.
 
+Package directories that do not yet exist in a historical tag are skipped and recorded as unavailable in its snapshot. Existing versions are retained, and generation, translation extraction, and locale synchronization reuse this record. An existing directory without a `package.json`, a package name or version mismatch, or an installation or compilation failure still causes an error. Generation also fails if no configured package exists in the tag.
+
 ```sh
 pnpm exec galacean-docs api generate --config site/docs.config.json --version 1.3.0 --force
 ```
+
+Packages inherit `api.repository`, `api.versions`, and the project `sourceLocale`. For a package in a separate repository, add a `source` override:
+
+```json
+{
+  "key": "components",
+  "name": "@example/components",
+  "source": {
+    "repository": "https://github.com/example/components.git",
+    "versions": ["1.3.0"],
+    "sourceLocale": "zh-CN"
+  },
+  "directory": ".",
+  "tsconfig": "tsconfig.bundle.json",
+  "entries": [{ "key": "root", "source": "components/index.ts", "types": "index.d.ts" }]
+}
+```
+
+`source.repository` and `source.versions` are required together; `sourceLocale` and `sourceLinkTemplate` are optional. `directory: "."` selects the source repository root. Entry and declaration paths must match that repository’s TypeScript build. Matching sources build together, and all sources publish to one manifest only after every selected build succeeds. Each source keeps its own latest version, commit, source language, and translation archives. `--version` selects sources declaring that tag; positional package keys must include every package sharing the selected source. Default repository/version fields may be omitted when every package declares a source. GitHub source and README asset links use the package repository; other hosts can supply `sourceLinkTemplate`.
+
+Every manifest version, including `current`, must contain its repository `source`. Regenerate API data that lacks this metadata. Translation task hashes always include the effective repository, for both single and multiple sources; re-extract tasks created with the previous hash format before applying translations.
 
 The inventory contains public exports whose declarations belong to the configured package. Local aliases and namespace exports are retained. Dependency re-exports are documented by their owning package instead of being duplicated in navigation, search, and routes. Cross-package references resolve by symbol identity to the owning source declaration; ambiguous names are not guessed.
 

@@ -23,6 +23,7 @@ const entry = {
   symbols: [{ id: 10, name: 'Camera', kind: 256 }],
 };
 const current = {
+  source: { repository: 'https://github.com/example/project.git' },
   version: 'current',
   snapshot: 'a'.repeat(64),
   commit: 'abc',

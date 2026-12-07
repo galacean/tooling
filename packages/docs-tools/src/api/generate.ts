@@ -2,22 +2,24 @@ import type { DocsI18nOptions } from '@galacean/docs-site';
 import { formatMessage, getCommonMessages } from '@galacean/docs-site';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Application, ReflectionKind } from 'typedoc';
 import type { JSONOutput } from 'typedoc';
 import ts from 'typescript';
 import type { APIPackageConfig, ResolvedDocsBuildConfig } from '../config/types';
-import { readJSON } from './read-json';
+import { getErrorCode, readJSON } from './read-json';
 import { canonicalizePackageReferences } from './package-ownership';
 import type { APIDocumentationPackage } from './assemble';
 import { contentHash } from './translations';
 import { parseVersion } from './versions';
 import { generateVersionedAPIDocumentation } from './versioned-generation';
+import { fetchAPITag } from './fetch-tag';
 import type {
   APIGenerationOptions,
   APIVersionBuilder,
+  VersionedGenerationResult,
 } from './versioned-generation';
 
 const typeKinds = new Set([
@@ -761,7 +763,7 @@ async function convertTypeDoc(
       // TypeDoc also uses displayBasePath to root source URLs when Git is disabled.
       displayBasePath: config.repositoryRoot,
       gitRevision: commit,
-      disableGit: true,
+      disableGit: sourceLinkTemplate !== undefined || typeof config.typedocOptions?.['sourceLinkTemplate'] === 'string',
       ...(sourceLinkTemplate === undefined ? {} : { sourceLinkTemplate }),
     } satisfies Parameters<typeof Application.bootstrapWithPlugins>[0];
     const application = await Application.bootstrapWithPlugins(options);
@@ -878,10 +880,7 @@ async function buildVersionAtTag(
     execFileSync('git', ['remote', 'add', 'origin', repository], {
       cwd: checkoutRoot,
     });
-    execFileSync('git', ['fetch', '--depth=1', 'origin', `refs/tags/${version}`], {
-      cwd: checkoutRoot,
-      stdio: 'inherit',
-    });
+    await fetchAPITag(checkoutRoot, version);
     const commit = execFileSync(
       'git',
       ['rev-parse', 'FETCH_HEAD^{commit}'],
@@ -892,9 +891,17 @@ async function buildVersionAtTag(
       cwd: checkoutRoot,
     });
     const buildConfig = versionedPackageConfig(config, checkoutRoot);
-    const packages = buildConfig.apiPackages ?? [];
+    const packages: APIPackageConfig[] = [];
+    const unavailablePackages: string[] = [];
 
-    for (const packageConfig of packages) {
+    for (const packageConfig of buildConfig.apiPackages ?? []) {
+      try {
+        await lstat(packageConfig.directory);
+      } catch (error) {
+        if (getErrorCode(error) !== 'ENOENT') { throw error; }
+        unavailablePackages.push(packageConfig.key);
+        continue;
+      }
       const manifest = await readJSON(path.join(packageConfig.directory, 'package.json'));
 
       if (
@@ -906,7 +913,10 @@ async function buildVersionAtTag(
           `Tag package manifest must match configured package and version: ${packageConfig.key}@${version}`,
         );
       }
+      packages.push(packageConfig);
     }
+    if (packages.length === 0) { throw new Error(`No configured API packages exist in tag ${version}`); }
+    buildConfig.apiPackages = packages;
     await readFile(path.join(checkoutRoot, 'pnpm-lock.yaml'));
     execFileSync('pnpm', ['install', '--frozen-lockfile'], {
       cwd: checkoutRoot,
@@ -944,7 +954,11 @@ async function buildVersionAtTag(
       project,
     );
 
-    return await assembleVersion(buildConfig, commit, project, generatedPackages, dependencies);
+    const built = await assembleVersion(buildConfig, commit, project, generatedPackages, dependencies);
+
+    if (unavailablePackages.length > 0) { built.metadata.unavailablePackages = unavailablePackages; }
+
+    return built;
   } finally {
     await rm(checkoutRoot, { recursive: true, force: true });
   }
@@ -1003,45 +1017,10 @@ export async function generateAPIDocumentation(
   config: ResolvedDocsBuildConfig,
   selectedPackageKeys?: string[],
   dependencies: APIGenerationDependencies = defaultDependencies,
-  reportVersionStatus?: (status: {
-    version: string;
-    status: 'complete' | 'missing' | 'invalid' | 'locales-pending';
-    reason?: string;
-  }) => void,
+  reportVersionStatus?: (status: VersionedGenerationResult['versionStatuses'][number]) => void,
   options: APIGenerationOptions = {},
-): Promise<{
-  packages: number;
-  exports: number;
-  warnings: string[];
-  versionStatuses: {
-    version: string;
-    status: 'complete' | 'missing' | 'invalid' | 'locales-pending';
-    reason?: string;
-  }[];
-}> {
-  const packages = config.apiPackages;
-
-  if (packages === undefined || packages.length === 0) {
-    throw new Error(
-      'site config must declare api.packages before API generation',
-    );
-  }
-  const selectedKeys = selectedPackageKeys ?? packages.map(pkg => pkg.key);
-  const selectedSet = new Set(selectedKeys);
-
-  if (
-    selectedSet.size !== selectedKeys.length ||
-    selectedKeys.some(key => !packages.some(pkg => pkg.key === key))
-  ) {
-    throw new Error(
-      'API generation selected unknown or duplicate package keys',
-    );
-  }
-  if (config.apiVersions === undefined) {
-    throw new Error(
-      'api generate requires api.repository and api.versions configuration',
-    );
-  }
+): Promise<VersionedGenerationResult> {
+  const selectedKeys = selectedPackageKeys ?? config.apiPackages?.map(pkg => pkg.key) ?? [];
   const buildVersion: APIVersionBuilder = (
     versionConfig,
     version,

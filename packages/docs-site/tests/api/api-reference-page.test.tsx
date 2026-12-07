@@ -30,6 +30,7 @@ const entry = {
   symbols: [{ name: 'Example', id: 10, kind: 256 }],
 };
 const version = {
+  source: { repository: 'https://github.com/example/project.git' },
   version: '1.0.0',
   snapshot: 'a'.repeat(64),
   commit: 'abc123',

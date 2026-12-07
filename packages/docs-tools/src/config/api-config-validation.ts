@@ -119,7 +119,7 @@ export function validateAPIConfig(
         typeof packageConfig['name'] !== 'string' ||
         packageConfig['name'].length === 0 ||
         typeof packageConfig['directory'] !== 'string' ||
-        !isSafeRelativePath(packageConfig['directory']) ||
+        (packageConfig['directory'] !== '.' && !isSafeRelativePath(packageConfig['directory'])) ||
         typeof packageConfig['tsconfig'] !== 'string' ||
         !isSafeRelativePath(packageConfig['tsconfig']) ||
         !Array.isArray(packageConfig['entries']) ||
@@ -131,6 +131,23 @@ export function validateAPIConfig(
         continue;
       }
       keys.add(packageConfig['key']);
+      const source = packageConfig['source'];
+
+      if (source !== undefined) {
+        try {
+          parseAPIVersionManifest(source);
+        } catch (error) {
+          issues.push(`api.packages[${index}].source is invalid: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (isRecord(source)) {
+          if (source['sourceLocale'] !== undefined && (!Array.isArray(locales) || !locales.includes(source['sourceLocale']))) {
+            issues.push(`api.packages[${index}].source.sourceLocale must be a configured locale`);
+          }
+          if (source['sourceLinkTemplate'] !== undefined && typeof source['sourceLinkTemplate'] !== 'string') {
+            issues.push(`api.packages[${index}].source.sourceLinkTemplate must be a string`);
+          }
+        }
+      }
       issues.push(
         ...validatePackageReadme(
           packageConfig['readme'],

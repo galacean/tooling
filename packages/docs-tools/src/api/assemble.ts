@@ -41,6 +41,7 @@ export interface APIDocumentationMetadata {
   generatorVersion: string;
   sourceHash: string;
   packages: APIDocumentationPackage[];
+  unavailablePackages?: string[];
 }
 
 interface StagedFile {
@@ -95,23 +96,25 @@ function retainedVersions<T extends { version: string }>(versions: T[]): T[] {
 function historyLayout(
   manifest: APIManifest,
   locales: string[],
+  sourceKeys?: ReadonlySet<string>,
 ): 'package-key' | 'flat' {
+  const configuredLocales = [...locales].sort();
   let packageKeyLayout = true;
   let flatLayout = true;
 
   for (const pkg of manifest.packages) {
     for (const version of pkg.versions) {
-      const configuredLocales = [...locales].sort();
       const manifestLocales = Object.keys(version.json).sort();
 
       if (
+        (sourceKeys === undefined || sourceKeys.has(pkg.key)) &&
         JSON.stringify(configuredLocales) !== JSON.stringify(manifestLocales)
       ) {
         throw new Error(
           `API manifest locales do not match configured locales: ${pkg.key}@${version.version}`,
         );
       }
-      for (const locale of locales) {
+      for (const locale of manifestLocales) {
         const relativePath = version.json[locale];
         const packagePath = `api/${pkg.key}/${version.version}/${locale}.api.json`;
         const sharedPath = `api/snapshots/${version.snapshot}/${locale}.api.json`;
@@ -294,6 +297,10 @@ export async function assembleAPIDocumentation(
   if (metadata.packages.length === 0 || selectedPackageKeys.length === 0) {
     throw new Error('API generation requires at least one configured package');
   }
+  if (config.apiVersions === undefined) {
+    throw new Error('API generation requires repository and versions configuration');
+  }
+  const repository = config.apiVersions.repository;
   const selected = new Set(selectedPackageKeys);
 
   if (
@@ -319,7 +326,7 @@ export async function assembleAPIDocumentation(
     previousValue === undefined ? undefined : parseAPIManifest(previousValue);
   const ignoredFlatHistory =
     previous !== undefined &&
-    historyLayout(previous, config.locales) === 'flat';
+    historyLayout(previous, config.locales, config.apiManifestPackageKeys === undefined ? undefined : selected) === 'flat';
 
   if (ignoredFlatHistory) {
     previous = undefined;
@@ -342,6 +349,9 @@ export async function assembleAPIDocumentation(
     version: pkg.version,
     entries: pkg.entries,
   }));
+  const availability = (metadata.unavailablePackages?.length ?? 0) > 0
+    ? { unavailablePackages: metadata.unavailablePackages }
+    : {};
   const snapshotHash = contentHash({
     sourceHash: metadata.sourceHash,
     commit: metadata.commit,
@@ -349,6 +359,7 @@ export async function assembleAPIDocumentation(
     sourceLocale: config.sourceLocale,
     locales: config.locales,
     packages: packageMetadata,
+    ...availability,
   });
   const apiSnapshot = {
     commit: metadata.commit,
@@ -356,6 +367,7 @@ export async function assembleAPIDocumentation(
     sourceHash: metadata.sourceHash,
     snapshot: snapshotHash,
     packages: packageMetadata,
+    ...availability,
   };
   const warnings = ignoredFlatHistory
     ? [
@@ -520,6 +532,10 @@ export async function assembleAPIDocumentation(
     const previousPackage = previousPackages.find(item => item.key === pkg.key);
     const fields = collectCommentFields(project, [pkg], { sourceLocale: config.sourceLocale });
     const version: APIVersion = {
+      source: {
+        repository,
+        ...(config.sourceLinkTemplate === undefined ? {} : { sourceLinkTemplate: config.sourceLinkTemplate }),
+      },
       translatedLocales: config.locales.filter(locale => fields.every(field => field.sourceLocale === locale || preservedTranslations.get(locale)?.[field.key] !== undefined)),
       version: pkg.version,
       snapshot: snapshotHash,
